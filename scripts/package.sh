@@ -4,7 +4,7 @@
 #   bash scripts/package.sh <版番号> <OS の名前 (macos / windows)> [出力先のフォルダ (既定は dist)]
 #
 # zip の名前は <プラグインのフォルダ名>-<版番号>-<OS の名前>.zip。中身は VST3 と、macOS では AU。
-# Standalone 版は入れない (UI の確認用のため)。ひな形 (plugins/_template) は配布しない
+# ひな形 (plugins/_template) は配布しない
 set -euo pipefail
 
 [ $# -ge 2 ] || { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }

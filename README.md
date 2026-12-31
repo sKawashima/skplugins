@@ -1,6 +1,6 @@
 # skplugins
 
-オーディオプラグインの monorepo。JUCE + CMake で、VST3 / AU / Standalone を出力します(macOS / Windows)。
+オーディオプラグインの monorepo。JUCE + CMake で、VST3 / AU を出力します(macOS / Windows)。
 
 ## 必要なもの
 

@@ -15,8 +15,8 @@ set(SKP_MANUFACTURER_CODE "Skry" CACHE STRING "メーカーコード (4 文字�
 set(SKP_BUNDLE_ID_PREFIX "com.skryustudio" CACHE STRING "Bundle ID の接頭辞")
 option(SKP_COPY_PLUGIN_AFTER_BUILD "ビルド後に、プラグインを OS のプラグインフォルダへコピーする" OFF)
 
-# VST2 は出さない (ビルドに Steinberg の VST2 SDK が要る。docs/plugin-formats.md)
-set(SKP_PLUGIN_FORMATS VST3 AU Standalone)
+# VST2 は出さない (ビルドに Steinberg の VST2 SDK が要る)。Standalone も作らない (CI の時間を減らすため。docs/plugin-formats.md)
+set(SKP_PLUGIN_FORMATS VST3 AU)
 message(STATUS "skplugins: 出力フォーマット = ${SKP_PLUGIN_FORMATS} (AU は macOS のみ)")
 
 function(skp_add_plugin target)
@@ -76,10 +76,6 @@ function(skp_add_plugin target)
 		FORMATS ${SKP_PLUGIN_FORMATS}
 		VERSION "${SKP_VERSION}"
 		COPY_PLUGIN_AFTER_BUILD ${SKP_COPY_PLUGIN_AFTER_BUILD}
-		# Standalone 版がオーディオ入力を開くときに、macOS が求める使用目的の記載 (NSMicrophoneUsageDescription)。
-		# 無いと、入力を開いた時点で macOS がアプリを終了させる
-		MICROPHONE_PERMISSION_ENABLED TRUE
-		MICROPHONE_PERMISSION_TEXT "オーディオ入力を使うため、マイクへのアクセスが必要です。"
 		${ARG_UNPARSED_ARGUMENTS})
 
 	target_sources(${target} PRIVATE ${ARG_SOURCES})

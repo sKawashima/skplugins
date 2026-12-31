@@ -39,7 +39,7 @@ public:
     struct Transport
     {
         double ppq = 0.0;   // 4 分音符を 1 とする拍
-        double bpm = 120.0; // DAW がテンポを渡さない間 (Standalone など) に使う値
+        double bpm = 120.0; // DAW がテンポを渡さない間に使う値
         bool hasTimeSignature = false;
         int numerator = 4;
         int denominator = 4;

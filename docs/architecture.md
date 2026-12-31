@@ -31,7 +31,7 @@ skplugins/
 | 置くもの | 置き場所 | JUCE への依存 | テスト |
 | --- | --- | --- | --- |
 | 信号処理の計算(フィルター、エンベロープ、dB 変換など) | `libs/skp_dsp` | なし | Catch2 で単体テストする |
-| UI 部品(LookAndFeel、ノブ、メーターなど) | `libs/skp_ui` | あり | Standalone 版で描画を確かめる |
+| UI 部品(LookAndFeel、ノブ、メーターなど) | `libs/skp_ui` | あり | DAW で描画を確かめる(VST3 を手元のプラグインフォルダに入れる) |
 | ビルドの設定(会社名、フォーマット、版番号、コンパイルオプション) | `cmake/SkPlugin.cmake` | — | — |
 | そのプラグインだけのもの | `plugins/<プラグイン>/src` | あり | — |
 

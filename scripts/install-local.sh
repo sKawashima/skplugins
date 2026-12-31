@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # 手元の Mac で、全プラグインを Release でビルドし、VST3 を OS のプラグインフォルダ (~/Library/Audio/Plug-Ins/VST3) に入れる。
-# master にマージしたあと、sync-main から呼ぶ (.claude/skills/sync-main)。手で流してもよい
+# master にマージしたあと、sync-main から呼ぶ (.claude/skills/sync-main)。手で流してもよい。
+# マージ前の UI の確認では、PR の worktree の中で流して、その PR のビルドを入れる (.claude/skills/review-pr の「ユーザーの確認」)。
+# ビルドするのは、流したフォルダ (カレントディレクトリ) の checkout。スクリプトの置き場所ではない
+# master のビルドに戻すときは、メインの checkout で流す
 #
 #   bash scripts/install-local.sh
 #
 # local preset (この Mac の CPU だけ向けの Release) でビルドする。ひな形 (plugins/_template) は入れない。
 # 同じ名前のバンドル (開発用の Debug を含む) は置き換える。このリポジトリが作るバンドルにしか触れない。
 # 全プラグインのビルドと、置き換える前の用意が全部通ってから置き換える。置き換えの途中で失敗したら、置き換えたものを元に戻す。
-# 入れ終わったら、入れたコミットを build/local/.installed-commit に書く (sync-main が、入れ損ねたコミットを見つけるのに使う)
+# 入れ終わったら、入れたコミットを build/local/.installed-commit に書く (sync-main が、入れ損ねたコミットを見つけるのに使う)。
+# 入れたバンドルの名前は、メインの checkout の build/.installed-bundles に書く。メインの checkout で入れるときに、そこにあって
+# 今回は作らないバンドル (worktree から入れた、PR で足した・名前を変えたプラグイン) を消す
 set -euo pipefail
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -21,10 +26,12 @@ build="$root/build/local"
 dest="$HOME/Library/Audio/Plug-Ins/VST3"
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 
-# 同時に 2 つ流れると、同じビルドフォルダと同じ一時的な名前を取り合うので、1 つずつにする。
+# 同時に 2 つ流れると、同じプラグインフォルダの同じ一時的な名前を取り合うので、1 つずつにする。
+# worktree で流したものとも取り合うので、ロックはメインの checkout (git worktree list の 1 行目) に置く。
 # 強制終了などでロックが残ったときは、ほかに流れていないことを確かめてから、手でフォルダを消す
-mkdir -p "$root/build"
-lock="$root/build/.install-local.lock"
+main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+mkdir -p "$main/build"
+lock="$main/build/.install-local.lock"
 if ! mkdir "$lock" 2>/dev/null; then
 	echo "ERROR: ほかの install-local.sh が流れている ($lock があり、pid $(cat "$lock/pid" 2>/dev/null || echo 不明))。流れていなければ、そのフォルダを消してから流し直す" >&2
 	exit 1
@@ -59,6 +66,35 @@ on_exit() {
 trap on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# メインの checkout で入れるときは、前に入れたバンドルのうち、今回は作らないものを消す (前の実行が worktree から入れた、
+# master に無いプラグインなど)。消すのは、このスクリプトが入れたと記録したものだけ。
+# worktree で入れるときは何も消さず、記録に足すだけにする (base より古いブランチでは、master にあるプラグインを作らないため)。
+# 置き換えが全部済んだあとに呼ぶ
+manifest="$main/build/.installed-bundles"
+finish_bundles() {
+	local old new
+	if [ "$root" != "$main" ]; then
+		{
+			[ -f "$manifest" ] && cat "$manifest"
+			[ "$#" -gt 0 ] && printf '%s\n' "$@"
+		} | sort -u >"$manifest.new"
+		mv "$manifest.new" "$manifest"
+		return
+	fi
+	if [ -f "$manifest" ]; then
+		while IFS= read -r old; do
+			# 記録が壊れていても、プラグインフォルダの外や VST3 以外には触れない
+			case "$old" in */* | .* | '') continue ;; *.vst3) ;; *) continue ;; esac
+			for new in "$@"; do
+				[ "$old" = "$new" ] && continue 2
+			done
+			rm -rf "${dest:?}/$old"
+			echo "removed: $dest/$old (今回のビルドに無い)"
+		done <"$manifest"
+	fi
+	if [ "$#" -gt 0 ]; then printf '%s\n' "$@" >"$manifest"; else : >"$manifest"; fi
+}
 
 # 前の実行が置き換えの途中で強制終了したときに残った、退かした元のバンドルを元に戻す
 for previous in "$dest"/.*.vst3.previous; do
@@ -103,6 +139,7 @@ done
 
 if [ "${#bundles[@]}" -eq 0 ]; then
 	echo "入れるプラグインが無い (plugins/_template のほかに無い)"
+	finish_bundles
 	echo "$commit" >"$build/.installed-commit"
 	exit 0
 fi
@@ -125,6 +162,12 @@ for bundle in "${bundles[@]}"; do
 	codesign --force --sign - "$stage"
 done
 
+# worktree (PR のブランチなど) のビルドを入れるときは、メインの checkout の「入れたコミット」の記録を消す。
+# プラグインフォルダが master のビルドではなくなるので、次の sync-main で master のビルドを入れ直させる
+if [ "$root" != "$main" ]; then
+	rm -f "$main/build/local/.installed-commit"
+fi
+
 # 置き換える。元のバンドルは .<名前>.previous に退かしておき、途中で失敗・中断したら、置き換えたものを全部元に戻す
 swapping=1
 for bundle in "${bundles[@]}"; do
@@ -144,5 +187,6 @@ for name in "${swapped[@]}"; do
 	rm -rf "$dest/.$name.previous"
 	echo "installed: $dest/$name"
 done
+finish_bundles "${swapped[@]}"
 echo "$commit" >"$build/.installed-commit"
 echo "installed ${#bundles[@]} plugin(s) (Release, $(uname -m), ${commit:0:7})"
