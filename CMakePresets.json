@@ -1,0 +1,54 @@
+{
+	"version": 6,
+	"cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+	"configurePresets": [
+		{
+			"name": "release",
+			"displayName": "配布用 (Release。macOS は Apple Silicon と Intel の両方で動く universal binary。テストは作らない)",
+			"binaryDir": "${sourceDir}/build/release",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Release",
+				"CMAKE_OSX_ARCHITECTURES": "arm64;x86_64",
+				"SKP_COPY_PLUGIN_AFTER_BUILD": "OFF",
+				"SKP_BUILD_TESTS": "OFF"
+			}
+		},
+		{
+			"name": "dev",
+			"displayName": "開発用 (Debug。ビルド後にプラグインフォルダへコピーする)",
+			"binaryDir": "${sourceDir}/build/dev",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Debug",
+				"SKP_COPY_PLUGIN_AFTER_BUILD": "ON"
+			}
+		},
+		{
+			"name": "check",
+			"displayName": "検証用 (Release。プラグインフォルダには触れない。CI と同じ)",
+			"binaryDir": "${sourceDir}/build/check",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Release",
+				"SKP_COPY_PLUGIN_AFTER_BUILD": "OFF"
+			}
+		}
+	],
+	"buildPresets": [
+		{ "name": "release", "configurePreset": "release", "configuration": "Release" },
+		{ "name": "dev", "configurePreset": "dev", "configuration": "Debug" },
+		{ "name": "check", "configurePreset": "check", "configuration": "Release" }
+	],
+	"testPresets": [
+		{
+			"name": "dev",
+			"configurePreset": "dev",
+			"configuration": "Debug",
+			"output": { "outputOnFailure": true }
+		},
+		{
+			"name": "check",
+			"configurePreset": "check",
+			"configuration": "Release",
+			"output": { "outputOnFailure": true }
+		}
+	]
+}

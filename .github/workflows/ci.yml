@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+# 取ってきた依存 (JUCE・Catch2) のコードをビルドで動かすので、トークンは読み取りだけにする
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ジョブ名は check のままにする (review-pr スキルが、名前が check で始まるチェックを待つ)
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake --preset check
+
+      - name: Build
+        run: cmake --build --preset check --parallel 4
+
+      - name: Test
+        run: ctest --preset check
