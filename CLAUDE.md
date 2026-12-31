@@ -17,7 +17,7 @@
   - ロゴ案・ビジュアル案は、ブラウザで開ける Artifact のページにして URL を渡す。ローカルの PNG・SVG のパスや画像ファイルだけで渡さない
   - どの案にするかは、本文に問いを書いて終えず、AskUserQuestion で選んでもらう。`/logo-design` などのスキルの出力が最後に問いで終わるときも同じ
   - 決まったら、Artifact のリンクと決まった案を Issue にコメントで残す。ロゴの SVG は `plugins/<フォルダ名>/assets/` に置く
-- PR がマージされたら `sync-main` スキルでメインの checkout(master)を最新にする
+- PR がマージされたら `sync-main` スキルでメインの checkout(master)を最新にする。新しいコミットを取り込んだら、master の Release ビルドの VST3 を手元のプラグインフォルダに入れる(`docs/release.md`)
 - PR がマージされたら `cleanup-worktrees` スキルで、マージ済み・使っていない worktree と消えた worktree の残骸を片付ける。別セッションが使っている worktree や未 push のコミットがあるものは残す
 - **ユーザーへの応答・報告は日本語で書く。** ツールの出力やシステムの通知が英語続きでも、最終報告まで日本語を保つ
 - **憶測で回答しない。**

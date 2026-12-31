@@ -14,6 +14,16 @@
 			}
 		},
 		{
+			"name": "local",
+			"displayName": "手元に入れる用 (Release。この Mac の CPU だけ向け。テストは作らない。プラグインフォルダへは scripts/install-local.sh が入れる)",
+			"binaryDir": "${sourceDir}/build/local",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Release",
+				"SKP_COPY_PLUGIN_AFTER_BUILD": "OFF",
+				"SKP_BUILD_TESTS": "OFF"
+			}
+		},
+		{
 			"name": "dev",
 			"displayName": "開発用 (Debug。ビルド後にプラグインフォルダへコピーする)",
 			"binaryDir": "${sourceDir}/build/dev",
@@ -34,6 +44,7 @@
 	],
 	"buildPresets": [
 		{ "name": "release", "configurePreset": "release", "configuration": "Release" },
+		{ "name": "local", "configurePreset": "local", "configuration": "Release" },
 		{ "name": "dev", "configurePreset": "dev", "configuration": "Debug" },
 		{ "name": "check", "configurePreset": "check", "configuration": "Release" }
 	],

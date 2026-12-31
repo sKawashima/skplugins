@@ -9,7 +9,7 @@ main=$(git worktree list --porcelain | awk 'NR == 1 { print substr($0, 10) }')
 
 if [ "$(cd "$top" && pwd -P)" = "$(cd "$main" && pwd -P)" ]; then
 	echo "メインの checkout で実行している。sync-main だけを流す"
-	exec bash "$here/../sync-main/sync-main.sh"
+	exec bash "$here/../sync-main/sync-main.sh" --no-install
 fi
 
 echo "worktree: $top"
@@ -20,9 +20,10 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
 fi
 
 # 1. メインの checkout を sync-main で更新する。
-#    メインが master 以外にいる・未コミットの変更がある (終了コード 3) ときは、メインには触れずに fetch だけする
+#    メインが master 以外にいる・未コミットの変更がある (終了コード 3) ときは、メインには触れずに fetch だけする。
+#    着手時は、取り込んだ master を手元のプラグインフォルダに入れない (--no-install。入れるのはマージ後の sync-main)
 set +e
-bash "$here/../sync-main/sync-main.sh"
+bash "$here/../sync-main/sync-main.sh" --no-install
 status=$?
 set -e
 case "$status" in

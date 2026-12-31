@@ -34,3 +34,15 @@ cmake --preset release -DSKP_VERSION=0.1.0
 cmake --build --preset release
 bash scripts/package.sh 0.1.0 macos dist
 ```
+
+## 手元のプラグインフォルダに入れる
+
+master にマージしたあと、`sync-main` スキルが `scripts/install-local.sh` を流し、master の Release ビルドを手元の Mac のプラグインフォルダに入れる(#13)。手で `bash scripts/install-local.sh` を流してもよい。
+
+- **きっかけは `sync-main`。** 今の master が、前に入れたコミット(`build/local/.installed-commit`)と違えば、変更の中身は問わずビルドする(`build/local` を使い回すので、変更が小さければ短く済む)。`start-task` が着手時に `sync-main` を呼ぶときは入れない(`--no-install`)。そのとき取り込んだ分や、前に失敗した分は、次の `sync-main` で入る
+- **GitHub Releases の zip ではなく、手元でビルドする。** `local` preset(Release。この Mac の CPU だけ向けで、universal binary にしない。版番号の patch は 0)
+- **入れるのは全プラグイン(`plugins/_template` を除く)の VST3 だけ。** VST3 のターゲット(`skp_vst3`)だけをビルドする。置き場所は `~/Library/Audio/Plug-Ins/VST3`。AU と Standalone は入れない。配布物と同じく ad-hoc で署名し直す
+- **同じ名前のバンドルは置き換える。** 開発用ビルド(Debug)が入っていても Release で上書きする。Debug に戻すときは `dev` preset でビルドし直す。このリポジトリが作るバンドルにしか触れない
+- **失敗したときは元のプラグインが残る。** 全プラグインのビルドと置き換えの用意が通ってから置き換え、置き換えの途中で失敗したら、置き換えたものを元に戻す。`sync-main` は終了コード 4 で知らせる(pull は済んでいる)。強制終了などで置き換えの途中で止まったときは、次に流したときに、退かしたままの元のバンドルを戻す
+- **同時には 1 つしか流さない。** `build/.install-local.lock` で取り合いを防ぐ。強制終了で残ったときは、ほかに流れていないことを確かめてから手で消す。ビルド中にメインの checkout が進んだら、入れずに止める
+- macOS 以外では何もしない

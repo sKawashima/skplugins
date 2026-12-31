@@ -14,14 +14,14 @@ bash .claude/skills/start-task/start-task.sh
 スクリプトがやること:
 
 1. この worktree に未コミットの変更があれば**何もせずに止まる**
-2. `sync-main` でメインの checkout(`git worktree list` の 1 行目)を `origin/master` に追従させる
+2. `sync-main` でメインの checkout(`git worktree list` の 1 行目)を `origin/master` に追従させる。着手時は `--no-install` を付けて、Release ビルドを手元のプラグインフォルダに入れない(入れるのは PR のマージ後の `sync-main`)
    - メインの checkout が master 以外にいる、または未コミットの変更があって `sync-main` が止まった(終了コード 3)ときは、メインには触れずに `git fetch origin master` だけをする
    - pull や fetch に失敗した(fast-forward できない、ネットワークなど)ときは止まる
 3. この worktree を `origin/master` に追従させる
    - `origin/master` に無いコミットがまだ無ければ、`git merge --ff-only origin/master`。fast-forward できなければ止まる
    - すでにコミットがある(途中から再開したタスク)ときは**何もしない**。何コミット遅れているかだけを出す。base との衝突は、PR を出したあとに `review-pr` の「base との衝突」で解消する
 
-メインの checkout で流したときは、`sync-main` だけを流す。
+メインの checkout で流したときは、`sync-main --no-install` だけを流す。
 
 ## 報告
 
