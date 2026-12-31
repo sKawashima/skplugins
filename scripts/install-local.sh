@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 手元の Mac で、全プラグインを Release でビルドし、VST3 を OS のプラグインフォルダ (~/Library/Audio/Plug-Ins/VST3) に入れる。
 # master にマージしたあと、sync-main から呼ぶ (.claude/skills/sync-main)。手で流してもよい。
-# マージ前の UI の確認では、PR の worktree で流して、その PR のビルドを入れる (.claude/skills/review-pr の「ユーザーの確認」)。
+# マージ前の UI の確認では、PR の worktree の中で流して、その PR のビルドを入れる (.claude/skills/review-pr の「ユーザーの確認」)。
+# ビルドするのは、流したフォルダ (カレントディレクトリ) の checkout。スクリプトの置き場所ではない
 # master のビルドに戻すときは、メインの checkout で流す
 #
 #   bash scripts/install-local.sh
@@ -9,7 +10,9 @@
 # local preset (この Mac の CPU だけ向けの Release) でビルドする。ひな形 (plugins/_template) は入れない。
 # 同じ名前のバンドル (開発用の Debug を含む) は置き換える。このリポジトリが作るバンドルにしか触れない。
 # 全プラグインのビルドと、置き換える前の用意が全部通ってから置き換える。置き換えの途中で失敗したら、置き換えたものを元に戻す。
-# 入れ終わったら、入れたコミットを build/local/.installed-commit に書く (sync-main が、入れ損ねたコミットを見つけるのに使う)
+# 入れ終わったら、入れたコミットを build/local/.installed-commit に書く (sync-main が、入れ損ねたコミットを見つけるのに使う)。
+# 入れたバンドルの名前は、メインの checkout の build/.installed-bundles に書く。次に入れるときに、そこにあって今回は作らない
+# バンドル (PR で足した・名前を変えたプラグイン) を消す
 set -euo pipefail
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -64,6 +67,25 @@ trap on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# 前に入れたバンドルのうち、今回は作らないものを消す (前の実行が worktree から入れた、master に無いプラグインなど)。
+# 消すのは、このスクリプトが入れたと記録したものだけ。置き換えが全部済んだあとに呼ぶ
+manifest="$main/build/.installed-bundles"
+finish_bundles() {
+	local old new
+	if [ -f "$manifest" ]; then
+		while IFS= read -r old; do
+			# 記録が壊れていても、プラグインフォルダの外や VST3 以外には触れない
+			case "$old" in */* | .* | '') continue ;; *.vst3) ;; *) continue ;; esac
+			for new in "$@"; do
+				[ "$old" = "$new" ] && continue 2
+			done
+			rm -rf "${dest:?}/$old"
+			echo "removed: $dest/$old (今回のビルドに無い)"
+		done <"$manifest"
+	fi
+	if [ "$#" -gt 0 ]; then printf '%s\n' "$@" >"$manifest"; else : >"$manifest"; fi
+}
+
 # 前の実行が置き換えの途中で強制終了したときに残った、退かした元のバンドルを元に戻す
 for previous in "$dest"/.*.vst3.previous; do
 	[ -e "$previous" ] || continue
@@ -107,6 +129,7 @@ done
 
 if [ "${#bundles[@]}" -eq 0 ]; then
 	echo "入れるプラグインが無い (plugins/_template のほかに無い)"
+	finish_bundles
 	echo "$commit" >"$build/.installed-commit"
 	exit 0
 fi
@@ -154,5 +177,6 @@ for name in "${swapped[@]}"; do
 	rm -rf "$dest/.$name.previous"
 	echo "installed: $dest/$name"
 done
+finish_bundles "${swapped[@]}"
 echo "$commit" >"$build/.installed-commit"
 echo "installed ${#bundles[@]} plugin(s) (Release, $(uname -m), ${commit:0:7})"

@@ -290,12 +290,13 @@ gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$
 
 - 問いには、PR の番号とタイトル、マージするコミットの短い SHA、変更の要点、レビューの回数と直さなかった指摘を書く。UI に変化がある PR では、ユーザーが見るところ(どのプラグインの、どの画面・操作か)と、PR の head を DAW で開く方法も書く(Standalone 版は作らない。`docs/plugin-formats.md`)。開く方法には次を書く:
   - PR のブランチの worktree の絶対パス(メインの checkout は master にいるので、そこでビルドすると PR の変更が入らない)
-  - そこで、DAW で開く前に毎回流すコマンド: `bash scripts/install-local.sh`(Release で VST3 をビルドし、手元のプラグインフォルダ `~/Library/Audio/Plug-Ins/VST3` の同じ名前のバンドルを置き換える。`dev` のプリセットは Debug なので使わない)。すでに入れたものがあっても、マージするコミットからビルドしたとは限らないので、そのまま開いてもらわない
+  - そこで、DAW で開く前に毎回流すコマンド: `bash <メインの checkout の絶対パス>/scripts/install-local.sh`(PR の worktree の中で流す。Release で VST3 をビルドし、手元のプラグインフォルダ `~/Library/Audio/Plug-Ins/VST3` の同じ名前のバンドルを置き換える。入るのは VST3 だけで AU は入らない。`dev` のプリセットは Debug なので使わない)。スクリプトはメインの checkout(master)のものを使う。ビルドするのは、流したフォルダ(PR の worktree)のソース。PR のブランチにあるスクリプトは、このしくみより前の古いものかもしれないため。すでに入れたものがあっても、マージするコミットからビルドしたとは限らないので、そのまま開いてもらわない
+  - 流す前に DAW を終了し、流したあとで起動し直すこと(起動したままだと、読み込み済みの前のバンドルが使われ続けることがある)
   - これで手元の master のビルドが PR のビルドに置き換わること。マージすれば、マージ後の `sync-main` が master のビルドを入れ直す。マージしないときの戻し方は下の「マージしない」
 - このスキルはスクリーンショットを撮らず、PR にも添えない
 - 選択肢は「マージする」と「マージしない」にする。直してほしい点は「Other」で書いてもらう
 - **マージする** → `gh pr merge` の直前に、5 の「人のレビュー」をもう一度見る(答えを待つあいだに、人のスレッド・Changes requested・コメントが付いていることがある)。新しい人の指摘があればマージせず、5 のとおり対応する。head が変わっていないことは、この下の `--match-head-commit` で確かめる
-- **マージしない・直してほしい点がある** → マージしない。直してほしい点は人の指摘と同じく 2 のとおり対応して push し、0 からやり直す(レビューの回数の数え方は変えない)。何も直さずに止めるなら報告して終わる。止めるときに、ユーザーが PR のビルドを手元に入れていたら、メインの checkout で `bash scripts/install-local.sh` を流して master のビルドに戻す(**Bash の `run_in_background: true`** で起動する)。流さなくても、`install-local.sh` が worktree から入れたときにメインの checkout の記録(`build/local/.installed-commit`)を消しているので、次の `sync-main` で戻る
+- **マージしない・直してほしい点がある** → マージしない。直してほしい点は人の指摘と同じく 2 のとおり対応して push し、0 からやり直す(レビューの回数の数え方は変えない)。何も直さずに止めるなら報告して終わる。止めるときに、ユーザーが PR のビルドを手元に入れていたら、メインの checkout で `bash scripts/install-local.sh` を流して master のビルドに戻す(**Bash の `run_in_background: true`** で起動する)。流す前に、メインの checkout が master にいること(`git -C <メインの checkout> branch --show-current` が `master`)を確かめる。master にいなければ流さずに止めて報告する(そのブランチのビルドが入ってしまう)。PR で足した・名前を変えたプラグインのバンドルは、`install-local.sh` が記録(メインの checkout の `build/.installed-bundles`)をもとに消す。流さなくても、`install-local.sh` が worktree から入れたときにメインの checkout の記録(`build/local/.installed-commit`)を消しているので、次の `sync-main` で戻る
 - 確認を取ったあとで head が変わったら(push した・ほかから push された・衝突を解消した)、その確認は使わない。新しい head で条件を確かめ直し、もう一度聞く
 
 ```bash
