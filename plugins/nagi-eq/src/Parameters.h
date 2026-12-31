@@ -53,7 +53,7 @@ inline juce::String bandParamId (int band, BandParam p)
 
 inline const juce::String outputGainId{"output_gain"};
 
-/** 初期状態のバンド。HP 30 Hz と、ベル 100 / 500 / 2k / 8k Hz。残りの枠は使っていない */
+/** 初期状態のバンド。HP 125 Hz と、ベル 100 / 500 / 2k / 8k Hz。残りの枠は使っていない */
 struct BandDefaults
 {
     bool used;
@@ -68,7 +68,7 @@ inline BandDefaults bandDefaults (int band)
     switch (band)
     {
     case 0:
-        return {true, T::highPass, 30.0f, static_cast<float> (skp::dsp::butterworthQ)};
+        return {true, T::highPass, 125.0f, static_cast<float> (skp::dsp::butterworthQ)};
     case 1:
         return {true, T::bell, 100.0f, defaultBellQ};
     case 2:
