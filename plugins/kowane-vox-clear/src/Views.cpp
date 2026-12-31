@@ -59,7 +59,7 @@ Knob::Knob (juce::String l) : juce::Slider (juce::Slider::RotaryVerticalDrag, ju
 {
     setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
     // 値を変える操作は上下のドラッグだけにする (Issue #33)。ホイールと、修飾キーで速度モードに切り替える操作を止める。
-    // ダブルクリック / Alt+クリックで初期値に戻す操作は、setDoubleClickReturnValue を呼ばないことで止めている
+    // ダブルクリック / Alt+クリックで初期値に戻す操作は、SliderAttachment が有効にするので、エディターで付けたあとに止める
     setScrollWheelEnabled (false);
     setVelocityModeParameters (1.0, 1, 0.0, false);
 }
