@@ -21,7 +21,7 @@ skplugins/
 │       └── src/            PluginProcessor / PluginEditor
 ├── scripts/                check.sh / new-plugin.sh / package.sh
 ├── docs/
-└── .claude/skills/         review-pr / sync-main / cleanup-worktrees
+└── .claude/skills/         start-task / review-pr / sync-main / cleanup-worktrees
 ```
 
 `plugins/` 直下で `CMakeLists.txt` を持つフォルダは、ルートの `CMakeLists.txt` が自動でビルド対象にする。登録する場所は無い。

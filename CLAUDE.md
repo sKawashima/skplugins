@@ -10,7 +10,7 @@
 
 ## 進め方
 
-- タスク管理は GitHub Issues(`gh issue list`)。着手時に Issue を参照し、自身を Assign(`gh issue edit <番号> --add-assignee @me`)してから進める。完了時にクローズする
+- タスク管理は GitHub Issues(`gh issue list`)。着手時に Issue を参照し、自身を Assign(`gh issue edit <番号> --add-assignee @me`)してから進める。着手時(作業を始める前)に `start-task` スキルで master を最新にし、worktree をそこに追従させる。完了時にクローズする
 - **UI の見た目が変わるタスクは、着手時にビジュアル面をユーザーと決めてから実装する。** 決まるまでは、コードもひな形(`new-plugin.sh`)も作らない。ビルド設定・DSP だけの変更など、見た目が変わらないタスクでは要らない
   - 完全新規のプラグインでは、`/logo-design` スキルでプラグインのアイコンと、プラグイン名の表示の仕方(書体・ロゴタイプなど)を提案して決める
   - 新規・既存を問わず、プラグイン全体のビジュアルデザインを Artifact などで可視化して複数案を出し、ユーザーと認識を合わせる
