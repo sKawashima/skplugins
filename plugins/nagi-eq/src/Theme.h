@@ -20,12 +20,13 @@ inline const juce::Colour accent{0xffa87bff};
 inline const juce::Colour accentInk{0xff0c0c0e};
 
 /** バンドの点の色。カーブの紫と競わないよう紫を外す。番号順に繰り返す */
-inline juce::Colour bandColour (int band)
+/** 点の色。種類ごとに決める (並びは skp::dsp::BandType と同じ: HP・ローシェルフ・ベル・ハイシェルフ・LP) */
+inline juce::Colour typeColour (int type)
 {
-    static const juce::Colour colours[] = {juce::Colour (0xff7fd1ff), juce::Colour (0xffff8fb0),
-                                           juce::Colour (0xffffc861), juce::Colour (0xff8ef0c0),
-                                           juce::Colour (0xfff2f2f2)};
-    return colours[band % 5];
+    static const juce::Colour colours[] = {juce::Colour (0xfff2f2f2), juce::Colour (0xff7fd1ff),
+                                           juce::Colour (0xffa87bff), juce::Colour (0xff8ef0c0),
+                                           juce::Colour (0xffff8fb0)};
+    return colours[juce::jlimit (0, 4, type)];
 }
 
 /** 印 (漢字「凪」の外側の形の中に水平線 2 本)。256 × 256 の座標。assets/nagi-eq-symbol.svg と同じ形 */

@@ -25,7 +25,8 @@ inline constexpr float rangeChoices[] = {12.0f, 24.0f, 30.0f};
     - 右上の「?」にマウスを重ねると、操作の一覧が出る
     - 空いている場所をダブルクリックすると、その周波数・ゲインのベルを足す
     - 点をドラッグすると周波数とゲイン、Shift を押しながらだとゲインだけが変わる
-    - 点をダブルクリックすると消す。右クリックで種類・スロープ・オン/オフ
+    -
+   点をダブルクリックするとオン/オフ。選んだ点の上のボタンでオン/オフと削除。右クリックで種類・スロープ・オン/オフ・削除
     - 下端の棒の両端、または点の上のホイールで Q を変える
 */
 class EqGraph final : public juce::Component, private juce::Timer
@@ -48,6 +49,14 @@ public:
     /** 最大値を残す値を消す (Peak hold をオフにしたとき) */
 
 private:
+    /** 選んだ点の上に出すボタン */
+    enum class NodeButton
+    {
+        none,
+        power,
+        remove,
+    };
+
     enum class Drag
     {
         none,
@@ -73,6 +82,10 @@ private:
     int hitNode (juce::Point<float>) const;
     Drag hitQHandle (juce::Point<float>) const;
     void paintHelp (juce::Graphics&) const;
+    bool nodeButtonsVisible() const;
+    juce::Rectangle<float> nodeButtonBounds (NodeButton) const;
+    NodeButton hitNodeButton (juce::Point<float>) const;
+    void toggleBand (int band);
     juce::Rectangle<float> helpIconBounds() const;
     juce::Rectangle<float> qBarBounds() const;
 
@@ -95,6 +108,7 @@ private:
     int selected = -1, hovered = -1;
     /** 右上の「?」にマウスが重なっているか。重なっているあいだだけ操作の一覧を出す */
     bool helpHovered = false;
+    NodeButton hoveredButton = NodeButton::none;
     Drag drag = Drag::none;
     juce::Point<float> dragOffset;
     /** 点をつかんだときのマウスの位置とゲイン。表示の範囲の外のゲインを、つかんだだけで端の値に変えないため */

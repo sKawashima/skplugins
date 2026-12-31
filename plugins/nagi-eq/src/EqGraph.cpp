@@ -410,18 +410,66 @@ void EqGraph::paint (juce::Graphics& g)
         const auto pos = nodePosition (b);
         const bool sel = b == selected;
         const float rad = (sel ? 9.5f : 7.5f) * s + (b == hovered && !sel ? 1.0f * s : 0.0f);
-        const auto c = bandColour (b).withMultipliedAlpha (bp.isOn() ? 1.0f : 0.35f);
-        g.setColour (c);
-        g.fillEllipse (pos.x - rad, pos.y - rad, rad * 2, rad * 2);
+        const auto c = typeColour (static_cast<int> (bp.settings().type));
+        const juce::Rectangle<float> dot (pos.x - rad, pos.y - rad, rad * 2, rad * 2);
+        if (bp.isOn())
+        {
+            g.setColour (c);
+            g.fillEllipse (dot);
+        }
+        else
+        {
+            // オフ: 中を抜いた暗い輪
+            g.setColour (panel);
+            g.fillEllipse (dot);
+            g.setColour (c.withMultipliedAlpha (0.5f));
+            g.drawEllipse (dot.reduced (0.75f * s), 1.5f * s);
+        }
         if (sel)
         {
             g.setColour (ink);
-            g.drawEllipse (pos.x - rad, pos.y - rad, rad * 2, rad * 2, 2.0f * s);
+            g.drawEllipse (dot, 2.0f * s);
         }
-        g.setColour (accentInk);
+        g.setColour (bp.isOn() ? accentInk : c.withMultipliedAlpha (0.6f));
         g.setFont (font (9.5f * s, true));
         g.drawText (juce::String (b + 1), juce::Rectangle<float> (pos.x - rad, pos.y - rad, rad * 2, rad * 2),
                     juce::Justification::centred);
+    }
+
+    // 選んでいる点の上の、オン/オフと削除のボタン
+    if (nodeButtonsVisible())
+    {
+        const bool on = processor.bandParams[static_cast<size_t> (selected)].isOn();
+        for (const auto which : {NodeButton::power, NodeButton::remove})
+        {
+            const auto b = nodeButtonBounds (which);
+            const bool hot = which == hoveredButton;
+            g.setColour (popup);
+            g.fillEllipse (b);
+            g.setColour (hot ? dim : grid);
+            g.drawEllipse (b, 1.0f * s);
+            const auto ic = b.reduced (b.getWidth() * 0.3f);
+            juce::Path path;
+            if (which == NodeButton::power)
+            {
+                // 電源の印: 上の開いた円弧と縦線
+                path.addCentredArc (ic.getCentreX(), ic.getCentreY(), ic.getWidth() * 0.5f, ic.getHeight() * 0.5f, 0.0f,
+                                    juce::MathConstants<float>::pi * 0.2f, juce::MathConstants<float>::pi * 1.8f, true);
+                path.startNewSubPath (ic.getCentreX(), ic.getY() - 0.5f * s);
+                path.lineTo (ic.getCentreX(), ic.getCentreY());
+                g.setColour (on ? accent : (hot ? ink : dim));
+            }
+            else
+            {
+                path.startNewSubPath (ic.getTopLeft());
+                path.lineTo (ic.getBottomRight());
+                path.startNewSubPath (ic.getTopRight());
+                path.lineTo (ic.getBottomLeft());
+                g.setColour (hot ? ink : dim);
+            }
+            g.strokePath (path,
+                          juce::PathStrokeType (1.4f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
     }
 
     // 選んでいるバンドの数値。普段は右上に小さく出し、ドラッグしているあいだは操作している点 (または Q の棒)
@@ -520,7 +568,8 @@ void EqGraph::paintHelp (juce::Graphics& g) const
         {"Shift + drag", "Gain only"},
         {"Mouse wheel / Q bar ends", "Q (width)"},
         {"Right-click a point", "Type, slope, on/off"},
-        {"Double-click a point", "Delete"},
+        {"Double-click a point", "On / off"},
+        {"Buttons above a point", "On / off, delete"},
     };
     const float rowH = 18.0f * s, pad = 12.0f * s, colW = 168.0f * s, valueW = 128.0f * s;
     // 「?」の下に、右端をそろえて出す
@@ -553,26 +602,69 @@ juce::Rectangle<float> EqGraph::helpIconBounds() const
     return {a.getRight() - 10.0f * s - 18.0f * s, a.getY() + 10.0f * s, 18.0f * s, 18.0f * s};
 }
 
+bool EqGraph::nodeButtonsVisible() const
+{
+    return selected >= 0 && drag == Drag::none && processor.bandParams[static_cast<size_t> (selected)].isUsed();
+}
+
+juce::Rectangle<float> EqGraph::nodeButtonBounds (NodeButton which) const
+{
+    const float s = scale();
+    const float d = 18.0f * s, gap = 4.0f * s, offset = 9.5f * s + 6.0f * s;
+    const auto p = nodePosition (selected);
+    const auto a = plotArea();
+    // 点のすぐ上。上端に近いときは下に出す
+    float y = p.y - offset - d;
+    if (y < a.getY() + 4.0f * s)
+        y = p.y + offset;
+    const float left = p.x - d - gap * 0.5f;
+    const float x = which == NodeButton::power ? left : left + d + gap;
+    return {x, y, d, d};
+}
+
+EqGraph::NodeButton EqGraph::hitNodeButton (juce::Point<float> pos) const
+{
+    if (!nodeButtonsVisible())
+        return NodeButton::none;
+    for (const auto which : {NodeButton::power, NodeButton::remove})
+        if (nodeButtonBounds (which).expanded (2.0f).contains (pos))
+            return which;
+    return NodeButton::none;
+}
+
+void EqGraph::toggleBand (int band)
+{
+    const bool on = processor.bandParams[static_cast<size_t> (band)].isOn();
+    beginGesture (band, BandParam::on);
+    setValue (band, BandParam::on, on ? 0.0f : 1.0f);
+    endGesture (band, BandParam::on);
+    repaint();
+}
+
 // ---- 操作 ----
 
 void EqGraph::mouseMove (const juce::MouseEvent& e)
 {
-    const int h = hitNode (e.position);
+    const auto button = hitNodeButton (e.position);
+    const int h = button == NodeButton::none ? hitNode (e.position) : -1;
     const bool help = h < 0 && helpIconBounds().expanded (2.0f).contains (e.position);
-    if (h != hovered || help != helpHovered)
+    if (h != hovered || help != helpHovered || button != hoveredButton)
     {
         hovered = h;
         helpHovered = help;
+        hoveredButton = button;
         repaint();
     }
-    setMouseCursor (h >= 0 || hitQHandle (e.position) != Drag::none ? juce::MouseCursor::PointingHandCursor
-                                                                    : juce::MouseCursor::NormalCursor);
+    setMouseCursor (h >= 0 || button != NodeButton::none || hitQHandle (e.position) != Drag::none
+                        ? juce::MouseCursor::PointingHandCursor
+                        : juce::MouseCursor::NormalCursor);
 }
 
 void EqGraph::mouseExit (const juce::MouseEvent&)
 {
     hovered = -1;
     helpHovered = false;
+    hoveredButton = NodeButton::none;
     repaint();
 }
 
@@ -589,6 +681,16 @@ void EqGraph::mouseDown (const juce::MouseEvent& e)
             showBandMenu (n);
         }
         repaint();
+        return;
+    }
+
+    if (const auto button = hitNodeButton (e.position); button != NodeButton::none)
+    {
+        if (button == NodeButton::power)
+            toggleBand (selected);
+        else
+            removeBand (selected);
+        hoveredButton = NodeButton::none;
         return;
     }
 
@@ -665,8 +767,11 @@ void EqGraph::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
         return;
+    // ボタンを続けて押したときのダブルクリックは、ボタンの 2 回目の押下として mouseDown で処理済み
+    if (hitNodeButton (e.position) != NodeButton::none)
+        return;
     if (const int n = hitNode (e.position); n >= 0)
-        removeBand (n);
+        toggleBand (n);
     else if (plotArea().contains (e.position) && hitQHandle (e.position) == Drag::none &&
              !helpIconBounds().expanded (2.0f).contains (e.position))
         addBand (e.position);
@@ -753,7 +858,7 @@ void EqGraph::showBandMenu (int band)
     menu.addSeparator();
     // 押せない説明の項目。JUCE は ID 0 を「何も選ばなかった」に使い、0 の項目には jassert
     // を出すので、使わない番号にする
-    menu.addItem (99, "Double-click a point to delete", false);
+    menu.addItem (30, "Delete");
 
     juce::Component::SafePointer<EqGraph> safe (this);
     menu.showMenuAsync (
@@ -776,6 +881,11 @@ void EqGraph::showBandMenu (int band)
                 set (BandParam::slope, static_cast<float> (id - 10));
             else if (id == 20)
                 set (BandParam::on, self.processor.bandParams[static_cast<size_t> (band)].isOn() ? 0.0f : 1.0f);
+            else if (id == 30)
+            {
+                self.removeBand (band);
+                return;
+            }
             self.repaint();
         });
 }
