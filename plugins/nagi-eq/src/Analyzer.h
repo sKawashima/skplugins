@@ -2,8 +2,11 @@
 
 #include "AnalyzerTap.h"
 
+#include <skp/dsp/band_power.h>
+
 #include <juce_dsp/juce_dsp.h>
 
+#include <memory>
 #include <vector>
 
 namespace nagi
@@ -12,10 +15,12 @@ namespace nagi
 /**
     アナライザーの計算 (UI スレッドで動かす)。
 
-    直近の信号を FFT し、表示する点ごとに 1/6 オクターブの幅でパワーを平均してから、
-    +3 dB/oct (1 kHz を 0 dB) の傾きを足す。ピンクノイズはオクターブあたりのエネルギーが一定で、
-    FFT のビンごとに見ると -3 dB/oct で下がるので、この傾きで水平になる。
-    値は dBFS (0 dBFS のサイン波が 1 kHz で 0 dB) で返す
+    直近の信号を FFT し、表示する点ごとに、その点を中心とする 1/6 オクターブ帯域のパワーを求める
+    (skp::dsp::FractionalOctaveBands)。ピンクノイズはオクターブあたりのエネルギーが一定なので、
+    帯域のパワーは周波数によらず同じになり、水平に見える (FFT のビンごとに見たときの -3 dB/oct を、
+    帯域幅が周波数に比例する分の +3 dB/oct が打ち消す)。
+    値は dBFS で返す。帯域に収まる 0 dBFS のサイン波は 0 dB になる。帯域が FFT のビンより狭い低域
+    (48 kHz で約 100 Hz 以下) では、ピンクノイズが水平になるのを優先するので、サイン波は低めに出る
 */
 class Analyzer
 {
@@ -35,6 +40,9 @@ public:
     /** 最大値を残す値を消す */
     void resetPeak();
 
+    /** 最大値を残すかどうか。オフにすると、残した値を消し、オフのあいだは残さない */
+    void setPeakHold (bool shouldHold);
+
     const std::vector<float>& levels() const noexcept { return smoothedDb; }
     const std::vector<float>& peaks() const noexcept { return peakDb; }
 
@@ -45,9 +53,10 @@ private:
     std::vector<float> fftData = std::vector<float> (2 * fftSize, 0.0f);
 
     std::vector<float> displayFreqs;
-    /** 点ごとの、平均を取るビンの範囲 [lo, hi] と傾き (dB) */
-    std::vector<int> binLo, binHi;
-    std::vector<float> tiltDb;
+    std::unique_ptr<skp::dsp::FractionalOctaveBands> bands;
+    /** ビンごとのパワー (0 dBFS のサイン波が中心のビンで 1) */
+    std::vector<float> binPower = std::vector<float> (fftSize / 2 + 1, 0.0f);
+    bool holdPeaks = true;
     std::vector<double> smoothedPower;
     std::vector<float> smoothedDb, peakDb;
     std::uint32_t lastWritten = 0;
