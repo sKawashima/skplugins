@@ -25,7 +25,7 @@ cd "$root"
 [[ $code =~ ^[A-Za-z]{4}$ ]] || { echo "ERROR: PLUGIN_CODE は英字 4 文字: $code"; exit 1; }
 upper=${code//[^A-Z]/}
 [ ${#upper} -eq 1 ] || { echo "ERROR: PLUGIN_CODE の大文字はちょうど 1 つ: $code"; exit 1; }
-[[ $name != *'"'* && $name != *'\'* && $name != *'&'* && $name != *'|'* ]] || { echo "ERROR: 表示名に \" \\ & | は使えない"; exit 1; }
+[[ -n $name && $name != *'"'* && $name != *'\'* && $name != *'&'* && $name != *'|'* && $name != *$'\n'* ]] || { echo "ERROR: 表示名は空にできず、\" \\ & | と改行は使えない"; exit 1; }
 [ ! -e "plugins/$dir" ] || { echo "ERROR: plugins/$dir はすでにある"; exit 1; }
 
 # PLUGIN_CODE とターゲット名は、ほかのプラグインと重ならないこと (大文字小文字の違いだけも不可。Bundle ID が小文字になるため)
@@ -40,7 +40,8 @@ done
 
 cp -R plugins/_template "plugins/$dir"
 find "plugins/$dir" -type f | while IFS= read -r f; do
-	sed -e "s|Sk Template|$name|g" -e "s|SkTemplate|$class|g" -e "s|PLUGIN_CODE Tmpl|PLUGIN_CODE $code|" "$f" >"$f.tmp"
+	# 表示名は最後に置き換える (表示名に SkTemplate が入っていても、クラス名の置き換えに巻き込まれない)
+	sed -e "s|SkTemplate|$class|g" -e "s|PLUGIN_CODE Tmpl|PLUGIN_CODE $code|" -e "s|Sk Template|$name|g" "$f" >"$f.tmp"
 	mv "$f.tmp" "$f"
 done
 # ひな形であることの説明は、複製した先では消す

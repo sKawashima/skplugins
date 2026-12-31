@@ -3,8 +3,10 @@
 #   skp_add_plugin(<ターゲット名>
 #       PRODUCT_NAME "<表示名>"
 #       PLUGIN_CODE <4 文字。大文字はちょうど 1 つ。プラグインごとに一意>
-#       SOURCES <ソース...>
-#       [juce_add_plugin に渡すほかの引数 (IS_SYNTH TRUE など)])
+#       [juce_add_plugin に渡すほかの引数 (IS_SYNTH TRUE など)]
+#       SOURCES <ソース...>)
+#
+# SOURCES は最後に書く (SOURCES より後ろの引数は、すべてソースとして扱われる)
 #
 # 会社名・メーカーコード・Bundle ID・出力フォーマット・版番号は、ここで全プラグイン共通に決める
 
@@ -22,6 +24,11 @@ function(skp_add_plugin target)
 	if(NOT ARG_SOURCES)
 		message(FATAL_ERROR "skp_add_plugin(${target}): SOURCES が無い")
 	endif()
+	foreach(source IN LISTS ARG_SOURCES)
+		if(source MATCHES "^[A-Z0-9_]+$")
+			message(FATAL_ERROR "skp_add_plugin(${target}): SOURCES のあとに ${source} がある。SOURCES は最後に書く")
+		endif()
+	endforeach()
 	foreach(fixed COMPANY_NAME PLUGIN_MANUFACTURER_CODE BUNDLE_ID FORMATS COPY_PLUGIN_AFTER_BUILD VERSION)
 		if("${fixed}" IN_LIST ARG_UNPARSED_ARGUMENTS)
 			message(FATAL_ERROR "skp_add_plugin(${target}): ${fixed} は cmake/SkPlugin.cmake が全プラグイン共通で決める")
@@ -36,6 +43,10 @@ function(skp_add_plugin target)
 		FORMATS ${SKP_PLUGIN_FORMATS}
 		VERSION "${SKP_VERSION}"
 		COPY_PLUGIN_AFTER_BUILD ${SKP_COPY_PLUGIN_AFTER_BUILD}
+		# Standalone 版がオーディオ入力を開くときに、macOS が求める使用目的の記載 (NSMicrophoneUsageDescription)。
+		# 無いと、入力を開いた時点で macOS がアプリを終了させる
+		MICROPHONE_PERMISSION_ENABLED TRUE
+		MICROPHONE_PERMISSION_TEXT "オーディオ入力を使うため、マイクへのアクセスが必要です。"
 		${ARG_UNPARSED_ARGUMENTS})
 
 	target_sources(${target} PRIVATE ${ARG_SOURCES})

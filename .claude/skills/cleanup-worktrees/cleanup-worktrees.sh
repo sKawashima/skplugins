@@ -6,7 +6,8 @@ set -euo pipefail
 dry_run=false
 [ "${1:-}" = "--dry-run" ] && dry_run=true
 
-main=$(git worktree list --porcelain | awk 'NR == 1 { print $2 }')
+# パスに空白が入っていても切れないよう、先頭の "worktree " だけを取り除く
+main=$(git worktree list --porcelain | awk 'NR == 1 { print substr($0, 10) }')
 current=$(git rev-parse --show-toplevel)
 cd "$main"
 git fetch --prune --quiet origin
@@ -96,6 +97,12 @@ found=false
 for dir in "$main"/.worktrees/*/*/; do
 	[ -d "$dir" ] || continue
 	dir=${dir%/}
+	# .worktrees か、その直下か、候補自身がシンボリックリンクなら、リンク先 (リポジトリの外) を消してしまうので触らない
+	if [ -L "$main/.worktrees" ] || [ -L "$(dirname "$dir")" ] || [ -L "$dir" ]; then
+		found=true
+		echo "keep: $dir — シンボリックリンクを通っている"
+		continue
+	fi
 	grep -qxF "$dir" <<<"$registered" && continue
 	found=true
 	# 手で置いた別のリポジトリかもしれないので消さない
