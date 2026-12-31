@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 手元の Mac で、全プラグインを Release でビルドし、VST3 を OS のプラグインフォルダ (~/Library/Audio/Plug-Ins/VST3) に入れる。
 # master にマージしたあと、sync-main から呼ぶ (.claude/skills/sync-main)。手で流してもよい。
-# マージ前の UI の確認では、PR の worktree の中で流して、その PR のビルドを入れる (.claude/skills/review-pr の「ユーザーの確認」)。
+# PR のビルドを DAW で試すときは、PR の worktree の中で流して、その PR のビルドを入れる (docs/release.md)。
 # ビルドするのは、流したフォルダ (カレントディレクトリ) の checkout。スクリプトの置き場所ではない
 # master のビルドに戻すときは、メインの checkout で流す
 #
