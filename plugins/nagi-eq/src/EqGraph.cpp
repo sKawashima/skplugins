@@ -463,13 +463,9 @@ void EqGraph::paint (juce::Graphics& g)
                     row2.withTrimmedLeft (row2.getWidth() * 0.5f), juce::Justification::centredLeft);
     }
 
-    // 操作のヒントと目盛りの数字
+    // 目盛りの数字
     g.setColour (dim);
     g.setFont (font (11.0f * s));
-    g.drawText (
-        juce::String::fromUTF8 ("Double-click to add · Shift-drag for gain only · Right-click for type"),
-        juce::Rectangle<float> (area.getX() + 12.0f * s, area.getY() + 8.0f * s, area.getWidth() * 0.6f, 16.0f * s),
-        juce::Justification::centredLeft);
     for (int i = -1; i <= 1; i += 2)
     {
         const float db = r * i / 2.0f;
@@ -488,6 +484,60 @@ void EqGraph::paint (juce::Graphics& g)
         g.drawText (l,
                     juce::Rectangle<float> (freqToX (f) - 20.0f * s, area.getBottom() + 4.0f * s, 40.0f * s, 16.0f * s),
                     juce::Justification::centred);
+
+    paintHelp (g);
+}
+
+void EqGraph::paintHelp (juce::Graphics& g) const
+{
+    using namespace theme;
+    const float s = scale();
+    const auto icon = helpIconBounds();
+
+    g.setColour (helpHovered ? ink : dim);
+    g.drawEllipse (icon.reduced (0.5f * s), 1.2f * s);
+    g.setFont (font (11.0f * s, true));
+    g.drawText ("?", icon, juce::Justification::centred);
+
+    if (!helpHovered)
+        return;
+
+    // 操作の一覧。左に操作、右にできること
+    static const std::pair<const char*, const char*> rows[] = {
+        {"Double-click empty space", "Add a bell"},
+        {"Drag a point", "Frequency & gain"},
+        {"Shift + drag", "Gain only"},
+        {"Mouse wheel / Q bar ends", "Q (width)"},
+        {"Right-click a point", "Type, slope, on/off"},
+        {"Double-click a point", "Delete"},
+    };
+    const float rowH = 18.0f * s, pad = 12.0f * s, colW = 168.0f * s, valueW = 128.0f * s;
+    const juce::Rectangle<float> panelBox (icon.getX(), icon.getBottom() + 6.0f * s, pad * 2.0f + colW + valueW,
+                                           pad * 2.0f + rowH * static_cast<float> (std::size (rows)));
+    g.setColour (popup);
+    g.fillRoundedRectangle (panelBox, 8.0f * s);
+    g.setColour (grid);
+    g.drawRoundedRectangle (panelBox, 8.0f * s, 1.0f * s);
+
+    g.setFont (font (11.0f * s));
+    float y = panelBox.getY() + pad;
+    for (const auto& [action, result] : rows)
+    {
+        g.setColour (ink);
+        g.drawText (action, juce::Rectangle<float> (panelBox.getX() + pad, y, colW, rowH),
+                    juce::Justification::centredLeft);
+        g.setColour (dim);
+        g.drawText (result, juce::Rectangle<float> (panelBox.getX() + pad + colW, y, valueW, rowH),
+                    juce::Justification::centredLeft);
+        y += rowH;
+    }
+}
+
+juce::Rectangle<float> EqGraph::helpIconBounds() const
+{
+    const float s = scale();
+    const auto a = plotArea();
+    return {a.getX() + 10.0f * s, a.getY() + 8.0f * s, 18.0f * s, 18.0f * s};
 }
 
 // ---- 操作 ----
@@ -495,9 +545,11 @@ void EqGraph::paint (juce::Graphics& g)
 void EqGraph::mouseMove (const juce::MouseEvent& e)
 {
     const int h = hitNode (e.position);
-    if (h != hovered)
+    const bool help = h < 0 && helpIconBounds().expanded (2.0f).contains (e.position);
+    if (h != hovered || help != helpHovered)
     {
         hovered = h;
+        helpHovered = help;
         repaint();
     }
     setMouseCursor (h >= 0 || hitQHandle (e.position) != Drag::none ? juce::MouseCursor::PointingHandCursor
@@ -507,6 +559,7 @@ void EqGraph::mouseMove (const juce::MouseEvent& e)
 void EqGraph::mouseExit (const juce::MouseEvent&)
 {
     hovered = -1;
+    helpHovered = false;
     repaint();
 }
 
@@ -601,7 +654,8 @@ void EqGraph::mouseDoubleClick (const juce::MouseEvent& e)
         return;
     if (const int n = hitNode (e.position); n >= 0)
         removeBand (n);
-    else if (plotArea().contains (e.position) && hitQHandle (e.position) == Drag::none)
+    else if (plotArea().contains (e.position) && hitQHandle (e.position) == Drag::none &&
+             !helpIconBounds().expanded (2.0f).contains (e.position))
         addBand (e.position);
 }
 
