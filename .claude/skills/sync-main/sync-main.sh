@@ -2,7 +2,8 @@
 # マージ後にメインの checkout (master) を origin/master に追従させる。使い方は SKILL.md
 set -euo pipefail
 
-main=$(git worktree list --porcelain | awk 'NR == 1 { print $2 }')
+# パスに空白が入っていても切れないよう、先頭の "worktree " だけを取り除く
+main=$(git worktree list --porcelain | awk 'NR == 1 { print substr($0, 10) }')
 cd "$main"
 echo "main checkout: $main"
 
@@ -29,7 +30,7 @@ fi
 echo "pulled:"
 git log --oneline "$before..$after"
 
-# 依存 (.deps/) は CMake が configure のときに取り直す。ここでは変わったことだけを知らせる
+# 依存 (.deps/) は、CMake が configure のときに新しい版を取ってくる。ここでは変わったことだけを知らせる
 if git diff --name-only "$before" "$after" | grep -qx "cmake/Dependencies.cmake"; then
-	echo "note: cmake/Dependencies.cmake が変わった。次の configure で依存 (.deps/) が取り直される"
+	echo "note: cmake/Dependencies.cmake が変わった。次の configure で、新しい版の依存が .deps/ に取り込まれる"
 fi

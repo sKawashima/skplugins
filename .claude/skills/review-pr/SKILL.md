@@ -39,7 +39,7 @@ git rev-parse HEAD
 - 未コミットの変更があれば止まって報告する
 - ローカルの `HEAD` と PR の `headRefOid` が違うとき、先に `git fetch origin <headRefName>` してから、どちらが先かを `git merge-base --is-ancestor` で見分ける
   - ローカルが先(`git merge-base --is-ancestor <headRefOid> HEAD` が成功)で、まだ push していない → push してから下の待ちに進む
-  - どちらの祖先でもない(ローカルとリモートが分かれた) → Dependabot の PR で、ローカルに自分のコミットが無い(`git log origin/<headRefName>..HEAD --author="$(git config user.name)"` が空)なら、Dependabot が rebase して force push しただけなので、`git reset --hard origin/<headRefName>` で追従して 0 からやり直す。ただし `## /code-review (high)` がすでに 2 件あるなら、追従せずに止めて報告する(追従した新しいコミットを誰も見ないままマージしてしまうため)。それ以外は止めて報告する
+  - どちらの祖先でもない(ローカルとリモートが分かれた) → Dependabot の PR で、ローカルにしか無いコミットがすべて Dependabot のもの(`git log origin/<headRefName>..HEAD --format=%an | grep -vx 'dependabot\[bot\]'` が何も出さない)なら、Dependabot が rebase して force push しただけなので、`git reset --hard origin/<headRefName>` で追従して 0 からやり直す。ただし `## /code-review (high)` がすでに 2 件あるなら、追従せずに止めて報告する(追従した新しいコミットを誰も見ないままマージしてしまうため)。それ以外は止めて報告する
   - push した直後なら、GitHub 側の PR の head の更新が遅れているだけのことがある。下のスクリプトを **Bash の `run_in_background: true`** で起動して待つ(前面の `sleep` は使えない)。`MISMATCH` で終わったら止まって報告する。`ERROR` は `gh` の失敗(認証・レート制限など)なので、原因を見て、直せなければ止めて報告する
 
     ```bash
@@ -77,7 +77,7 @@ Skill ツールで `code-review` を `high <PR 番号>` で起動する(レベ�
 - 人の指摘を直したら、push のあと 5 の「人のレビュー」のとおり返答する(スレッドなら返信して resolve、スレッドでないものは `## review-pr: 返答`)。3 の記録に書くだけでは、5 で未対応として拾い直してしまう
 - UI に変化が出る修正は、CLAUDE.md どおり描画を確認してスクリーンショットを PR に添付する
 
-**手元のチェックは、その worktree の `build/check` で走る。**依存(JUCE・Catch2)はメインの checkout の `.deps/` を全 worktree で共有している(`cmake/Dependencies.cmake`)。依存の版を変える PR では、configure が共有の `.deps/` を新しい版に切り替えるので、ほかの worktree で動いているビルドが無いことを確かめてから手元で流す。確かめられなければ、新しい依存での確認は CI に任せる。
+**手元のチェックは、その worktree の `build/check` で走る。**依存(JUCE・Catch2)はメインの checkout の `.deps/` を全 worktree で共有している(`cmake/Dependencies.cmake`)。共有するのはソースだけで、版ごとにフォルダが分かれるので、依存の版を変える PR を手元で確かめても、ほかの worktree のビルドには影響しない。
 
 **対応のたびに、コミットして push するところまで行う。**直したものをローカルに溜めたまま次のレビューや確認に進まない。1 回の対応で直したものは、まとめて 1 回 push する。
 

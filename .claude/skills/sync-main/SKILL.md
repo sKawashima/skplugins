@@ -15,7 +15,7 @@ bash .claude/skills/sync-main/sync-main.sh
 
 1. メインの checkout が master 以外のブランチにいる、または未コミットの変更がある場合は**何もせずに止まる**(ユーザーの作業を壊さない)。切り替えや stash はしない
 2. `git pull --ff-only origin master`。fast-forward できなければ止まる
-3. 取り込んだ差分に `cmake/Dependencies.cmake`(依存の版)があれば、そのことを出力する。依存(`.deps/`)は次に configure したときに CMake が取り直すので、このスクリプトはビルドも configure もしない
+3. 取り込んだ差分に `cmake/Dependencies.cmake`(依存の版)があれば、そのことを出力する。依存(`.deps/`)の新しい版は、次に configure したときに CMake が取ってくるので、このスクリプトはビルドも configure もしない
 
 ## 報告
 

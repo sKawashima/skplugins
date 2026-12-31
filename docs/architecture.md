@@ -61,6 +61,6 @@ JUCE の UI は、部品の見た目が決まっているわけではなく、�
 
 ## 依存
 
-JUCE と Catch2 は `cmake/Dependencies.cmake` で版を固定し、configure のときに `FetchContent` で取ってくる。置き場は、メインの checkout の `.deps/`。worktree からビルドしても同じ場所を使うので、worktree ごとに clone し直さない。
+JUCE と Catch2 は `cmake/Dependencies.cmake` で版を固定し、configure のときに `git clone` で取ってくる。置き場は、メインの checkout の `.deps/<名前>-<版>`。worktree からビルドしても同じ場所を使うので、worktree ごとに clone し直さない。
 
-依存の版を上げるときは、configure が共有の `.deps/` を新しい版に切り替える。ほかの worktree でビルドが動いていないときに行う。
+共有するのはソースだけで、依存のビルドはビルドフォルダごと(`build/<preset>/_deps`)に分かれる。フォルダの名前に版が入るので、版を上げても、古い版を使っているほかの worktree のビルドには影響しない。使わなくなった版のフォルダは手で消す。
