@@ -27,10 +27,11 @@ inline const juce::Identifier height{"uiHeight"};
 struct UiSettings
 {
     static constexpr int defaultAnalyzerMode = 2; // Both
+    static constexpr int defaultRangeIndex = 2;   // ±30 dB (EqGraph の rangeChoices の番号)
     static constexpr int defaultWidth = 800, defaultHeight = 500;
 
     std::atomic<int> analyzerMode{defaultAnalyzerMode};
-    std::atomic<int> rangeIndex{0};
+    std::atomic<int> rangeIndex{defaultRangeIndex};
     std::atomic<bool> peakHold{true};
     std::atomic<int> width{defaultWidth}, height{defaultHeight};
 
@@ -49,7 +50,7 @@ struct UiSettings
     {
         analyzerMode =
             juce::jlimit (0, 2, static_cast<int> (tree.getProperty (ui_state::analyzerMode, defaultAnalyzerMode)));
-        rangeIndex = juce::jlimit (0, 2, static_cast<int> (tree.getProperty (ui_state::rangeIndex, 0)));
+        rangeIndex = juce::jlimit (0, 2, static_cast<int> (tree.getProperty (ui_state::rangeIndex, defaultRangeIndex)));
         peakHold = static_cast<bool> (tree.getProperty (ui_state::peakHold, true));
         width = static_cast<int> (tree.getProperty (ui_state::width, defaultWidth));
         height = static_cast<int> (tree.getProperty (ui_state::height, defaultHeight));
