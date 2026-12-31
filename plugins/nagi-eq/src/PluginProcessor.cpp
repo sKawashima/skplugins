@@ -12,6 +12,14 @@ constexpr int subBlock = 32;
 constexpr double smoothingSeconds = 0.02;
 /** オン/オフ・追加・削除・種類の切り替えのクロスフェードの長さ (秒) */
 constexpr double fadeSeconds = 0.02;
+
+/** 段の組み方が変わる (クロスフェードで切り替える要る) か。スロープ (段の数) が効くのは HP / LP だけ */
+bool structureDiffers (const skp::dsp::BandSettings& target, skp::dsp::BandType type, int sections)
+{
+    using skp::dsp::BandType;
+    const bool pass = target.type == BandType::highPass || target.type == BandType::lowPass;
+    return target.type != type || (pass && target.sections != sections);
+}
 } // namespace
 
 NagiEqProcessor::NagiEqProcessor()
@@ -35,9 +43,13 @@ void NagiEqProcessor::resetBand (BandState& st, const nagi::BandParamPointers& p
     const auto s = p.settings();
     st.type = s.type;
     st.sections = s.sections;
-    st.freq = s.freq;
-    st.gainDb = s.gainDb;
-    st.q = s.q;
+    // 有限でない値は使わず、今の値のまま保つ (updateBand と同じ)
+    if (std::isfinite (s.freq) && s.freq > 0.0)
+        st.freq = s.freq;
+    if (std::isfinite (s.gainDb))
+        st.gainDb = s.gainDb;
+    if (std::isfinite (s.q) && s.q > 0.0)
+        st.q = s.q;
     st.design = skp::dsp::designBand ({st.type, st.freq, st.gainDb, st.q, st.sections}, currentSampleRate);
     for (auto& ch : st.filters)
         for (auto& f : ch)
@@ -69,9 +81,16 @@ bool NagiEqProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void NagiEqProcessor::updateBand (BandState& st, const nagi::BandParamPointers& p, int numSamples)
 {
-    const auto target = p.settings();
+    auto target = p.settings();
+    // 文字入力などで有限でない値が来ても、フィルターの状態を壊さないよう、今の値のまま保つ
+    if (!std::isfinite (target.freq) || target.freq <= 0.0)
+        target.freq = st.freq;
+    if (!std::isfinite (target.gainDb))
+        target.gainDb = st.gainDb;
+    if (!std::isfinite (target.q) || target.q <= 0.0)
+        target.q = st.q;
     const bool wantActive = p.isUsed() && p.isOn();
-    const bool structureChanged = target.type != st.type || target.sections != st.sections;
+    const bool structureChanged = structureDiffers (target, st.type, st.sections);
 
     if (st.mix <= 0.0f)
     {
@@ -124,7 +143,7 @@ void NagiEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             updateBand (st, p, n);
 
             const auto t = p.settings();
-            const bool structureChanged = t.type != st.type || t.sections != st.sections;
+            const bool structureChanged = structureDiffers (t, st.type, st.sections);
             const float targetMix = st.active && p.isUsed() && p.isOn() && !structureChanged ? 1.0f : 0.0f;
             if (st.mix <= 0.0f && targetMix <= 0.0f)
                 continue;

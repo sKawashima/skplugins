@@ -107,8 +107,9 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     const auto freqValue = [] (const String& text)
     {
         const auto t = text.trim().toLowerCase();
-        const float v = t.getFloatValue();
-        return t.containsChar ('k') ? v * 1000.0f : v;
+        const float v = t.getFloatValue() * (t.containsChar ('k') ? 1000.0f : 1.0f);
+        // "nan" なども読めてしまうので、有限でない値は 1 kHz にする
+        return std::isfinite (v) ? v : 1000.0f;
     };
 
     for (int b = 0; b < maxBands; ++b)
