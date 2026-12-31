@@ -31,10 +31,7 @@ inline constexpr int defaultSlopeIndex = 1;
 
 /** 種類の選択肢。並びは skp::dsp::BandType と同じ (実際に使う周波数の順) */
 inline const juce::StringArray typeNames{"High Pass", "Low Shelf", "Bell", "High Shelf", "Low Pass"};
-/** 右クリックメニューに出す日本語名と略号 */
-inline const juce::StringArray typeLabels{juce::String::fromUTF8 ("ハイパス"), juce::String::fromUTF8 ("ローシェルフ"),
-                                          juce::String::fromUTF8 ("ベル"), juce::String::fromUTF8 ("ハイシェルフ"),
-                                          juce::String::fromUTF8 ("ローパス")};
+/** 右クリックメニューに名前と並べて出す略号 */
 inline const juce::StringArray typeShortNames{"HP", "LS", "BELL", "HS", "LP"};
 
 enum class BandParam

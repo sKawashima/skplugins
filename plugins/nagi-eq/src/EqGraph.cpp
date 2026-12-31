@@ -467,7 +467,7 @@ void EqGraph::paint (juce::Graphics& g)
     g.setColour (dim);
     g.setFont (font (11.0f * s));
     g.drawText (
-        juce::String::fromUTF8 ("ダブルクリックで追加 · Shift + ドラッグで音量だけ · 右クリックで種類"),
+        juce::String::fromUTF8 ("Double-click to add · Shift-drag for gain only · Right-click for type"),
         juce::Rectangle<float> (area.getX() + 12.0f * s, area.getY() + 8.0f * s, area.getWidth() * 0.6f, 16.0f * s),
         juce::Justification::centredLeft);
     for (int i = -1; i <= 1; i += 2)
@@ -670,7 +670,7 @@ void EqGraph::showBandMenu (int band)
         icon->setStrokeFill (juce::FillType (t == currentType ? theme::accent : theme::ink));
         icon->setStrokeType (juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-        juce::PopupMenu::Item item (typeLabels[t]);
+        juce::PopupMenu::Item item (typeNames[t]);
         item.itemID = 1 + t;
         item.isTicked = t == currentType;
         item.shortcutKeyDescription = typeShortNames[t];
@@ -680,11 +680,11 @@ void EqGraph::showBandMenu (int band)
     menu.addSeparator();
     const bool pass = isPass (st.type);
     for (int k = 0; k < slopeNames.size(); ++k)
-        menu.addItem (10 + k, juce::String::fromUTF8 ("スロープ ") + slopeNames[k], pass, pass && st.sections == k + 1);
+        menu.addItem (10 + k, "Slope " + slopeNames[k], pass, pass && st.sections == k + 1);
     menu.addSeparator();
-    menu.addItem (20, juce::String::fromUTF8 ("オン"), true, processor.bandParams[static_cast<size_t> (band)].isOn());
+    menu.addItem (20, "On", true, processor.bandParams[static_cast<size_t> (band)].isOn());
     menu.addSeparator();
-    menu.addItem (0, juce::String::fromUTF8 ("点のダブルクリックで削除"), false);
+    menu.addItem (0, "Double-click a point to delete", false);
 
     juce::Component::SafePointer<EqGraph> safe (this);
     menu.showMenuAsync (
