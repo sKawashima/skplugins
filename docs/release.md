@@ -45,6 +45,6 @@ master にマージしたあと、`sync-main` スキルが `scripts/install-loca
 - **前に入れて、今回は作らないバンドルは消す。** 入れたバンドルの名前をメインの checkout の `build/.installed-bundles` に書いておき、メインの checkout で入れるときに、そこにあって今回のビルドに無いもの(worktree から入れた、PR で足した・名前を変えたプラグイン)を消す。worktree で入れるときは何も消さない(base より古いブランチは、master にあるプラグインを作らないことがあるため)。記録に無いバンドルには触れない
 - **同じ名前のバンドルは置き換える。** 開発用ビルド(Debug)が入っていても Release で上書きする。Debug に戻すときは `dev` preset でビルドし直す。このリポジトリが作るバンドルにしか触れない
 - **失敗したときは元のプラグインが残る。** 全プラグインのビルドと置き換えの用意が通ってから置き換え、置き換えの途中で失敗したら、置き換えたものを元に戻す。`sync-main` は終了コード 4 で知らせる(pull は済んでいる)。強制終了などで置き換えの途中で止まったときは、次に流したときに、退かしたままの元のバンドルを戻す
-- **マージ前の UI の確認では、PR の worktree の中で、メインの checkout のスクリプトを流す**(`bash <メインの checkout>/scripts/install-local.sh`。ビルドするのは流したフォルダのソース)。その PR のビルドが入る(`review-pr` スキルの「ユーザーの確認」)。このとき、メインの checkout の `build/local/.installed-commit` を消すので、次の `sync-main` で master のビルドに戻る。すぐ戻すときは、メインの checkout で `bash scripts/install-local.sh` を流す
+- **PR のビルドを DAW で試すときは、PR の worktree の中で、メインの checkout のスクリプトを流す**(`bash <メインの checkout>/scripts/install-local.sh`。ビルドするのは流したフォルダのソース。PR のブランチにあるスクリプトは古いことがある)。その PR のビルドが入る。DAW は流す前に終了し、流したあとで起動し直す(起動したままだと、読み込み済みの前のバンドルが使われ続けることがある)。このとき、メインの checkout の `build/local/.installed-commit` を消すので、次の `sync-main` で master のビルドに戻る。すぐ戻すときは、メインの checkout で `bash scripts/install-local.sh` を流す
 - **同時には 1 つしか流さない。** メインの checkout の `build/.install-local.lock` で取り合いを防ぐ(worktree で流したときも同じロックを使う)。強制終了で残ったときは、ほかに流れていないことを確かめてから手で消す。ビルド中にメインの checkout が進んだら、入れずに止める
 - macOS 以外では何もしない
