@@ -49,7 +49,7 @@ private:
     struct BandState
     {
         // 今の音に使っている値 (目標の値になめらかに近づく)
-        double freq = 1000.0, gainDb = 0.0, q = 0.7;
+        double freq = 1000.0, gainDb = 0.0, q = nagi::defaultBellQ;
         skp::dsp::BandType type = skp::dsp::BandType::bell;
         int sections = 2;
         // 0 = 素通し、1 = フィルターを掛けた音。オン/オフ・追加・削除・種類の切り替えをクロスフェードでつなぐ

@@ -23,7 +23,7 @@ inline constexpr float minGain = -30.0f, maxGain = 30.0f;
 inline constexpr float minQ = 0.025f, maxQ = 40.0f;
 inline constexpr float minOutputGain = -24.0f, maxOutputGain = 24.0f;
 /** ダブルクリックで足すベルと、初期状態のベルの Q */
-inline constexpr float defaultBellQ = 0.7f;
+inline constexpr float defaultBellQ = 0.4f;
 
 /** スロープの選択肢。番号 + 1 が重ねる段の数 */
 inline const juce::StringArray slopeNames{"12 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct"};
