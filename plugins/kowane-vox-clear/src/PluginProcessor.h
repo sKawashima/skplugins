@@ -58,6 +58,12 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
+    // 画面の大きさ。parameters.state には入れない (setStateInformation の replaceState が、メッセージスレッド以外から
+    // state を差し替えることがあり、エディターがロックなしで触ると競合する)。エディターと状態の保存だけが触り、
+    // オーディオスレッドは触らないのでロックで守る
+    mutable juce::CriticalSection editorSizeLock;
+    int editorWidth = defaultEditorWidth, editorHeight = defaultEditorHeight;
+
     std::atomic<float>* hpOn = nullptr;
     std::atomic<float>* hpFreq = nullptr;
     std::atomic<float>* gateOn = nullptr;

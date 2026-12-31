@@ -9,8 +9,13 @@ namespace
 {
 using namespace kowane;
 
-const juce::Identifier editorWidthId{"editorWidth"};
-const juce::Identifier editorHeightId{"editorHeight"};
+const char* const editorWidthAttr = "editorWidth";
+const char* const editorHeightAttr = "editorHeight";
+
+int clampEditorWidth (int w)
+{
+    return juce::jlimit (KowaneVoxClearProcessor::minEditorWidth, KowaneVoxClearProcessor::maxEditorWidth, w);
+}
 
 enum Module
 {
@@ -46,9 +51,6 @@ KowaneVoxClearProcessor::KowaneVoxClearProcessor()
     compPeakReduction = parameters.getRawParameterValue (param::compPeakReduction);
     compAutoGain = parameters.getRawParameterValue (param::compAutoGain);
     outputGainDb = parameters.getRawParameterValue (param::outputGain);
-
-    parameters.state.setProperty (editorWidthId, defaultEditorWidth, nullptr);
-    parameters.state.setProperty (editorHeightId, defaultEditorHeight, nullptr);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout KowaneVoxClearProcessor::createParameterLayout()
@@ -229,27 +231,45 @@ juce::AudioProcessorEditor* KowaneVoxClearProcessor::createEditor()
 
 juce::Point<int> KowaneVoxClearProcessor::getEditorSize() const
 {
-    return {static_cast<int> (parameters.state.getProperty (editorWidthId, defaultEditorWidth)),
-            static_cast<int> (parameters.state.getProperty (editorHeightId, defaultEditorHeight))};
+    const juce::ScopedLock lock (editorSizeLock);
+    return {editorWidth, editorHeight};
 }
 
 void KowaneVoxClearProcessor::setEditorSize (int width, int height)
 {
-    parameters.state.setProperty (editorWidthId, width, nullptr);
-    parameters.state.setProperty (editorHeightId, height, nullptr);
+    const juce::ScopedLock lock (editorSizeLock);
+    editorWidth = width;
+    editorHeight = height;
 }
 
 void KowaneVoxClearProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
+    // copyState は APVTS が自分でロックを取る
     if (const auto xml = parameters.copyState().createXml())
+    {
+        {
+            const juce::ScopedLock lock (editorSizeLock);
+            xml->setAttribute (editorWidthAttr, editorWidth);
+            xml->setAttribute (editorHeightAttr, editorHeight);
+        }
         copyXmlToBinary (*xml, destData);
+    }
 }
 
 void KowaneVoxClearProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (const auto xml = getXmlFromBinary (data, sizeInBytes))
-        if (xml->hasTagName (parameters.state.getType()))
-            parameters.replaceState (juce::ValueTree::fromXml (*xml));
+    const auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
+        return;
+
+    {
+        const juce::ScopedLock lock (editorSizeLock);
+        editorWidth = clampEditorWidth (xml->getIntAttribute (editorWidthAttr, defaultEditorWidth));
+        editorHeight = juce::roundToInt (editorWidth * static_cast<double> (defaultEditorHeight) / defaultEditorWidth);
+    }
+    xml->removeAttribute (editorWidthAttr);
+    xml->removeAttribute (editorHeightAttr);
+    parameters.replaceState (juce::ValueTree::fromXml (*xml));
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
