@@ -274,17 +274,8 @@ void EqGraph::paint (juce::Graphics& g)
         for (int i = -3; i <= 3; ++i)
         {
             const float y = gainToY (r * i / 4.0f);
-            if (i == 0)
-            {
-                const float dash[] = {4.0f * s, 6.0f * s};
-                g.setColour (zeroLine);
-                g.drawDashedLine ({area.getX(), y, area.getRight(), y}, dash, 2, 1.5f);
-            }
-            else
-            {
-                g.setColour (grid);
-                g.drawHorizontalLine (juce::roundToInt (y), area.getX(), area.getRight());
-            }
+            g.setColour (grid);
+            g.drawHorizontalLine (juce::roundToInt (y), area.getX(), area.getRight());
         }
 
         // アナライザー

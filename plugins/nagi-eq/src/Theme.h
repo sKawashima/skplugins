@@ -13,7 +13,6 @@ inline const juce::Colour control{0xff1b1b20};
 inline const juce::Colour ink{0xfff2f2f2};
 inline const juce::Colour dim{0xff86868e};
 inline const juce::Colour grid{0xff1f1f24};
-inline const juce::Colour zeroLine{0xff4a4a52};
 inline const juce::Colour spectrum{0xff9a9aa6};
 inline const juce::Colour preLine{0xff55555e};
 /** テーマカラー。EQ カーブ、選んでいる操作、Q の棒 */
