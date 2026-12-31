@@ -40,6 +40,8 @@ public:
     static constexpr double memoryDischargeSeconds = 15.0;
     static constexpr float memoryFullConductance = 2.1623f;
     static constexpr double makeupSeconds = 3.0;
+    /** AUTO GAIN を切り替えたとき、持ち上げ量を移す時定数。切り替えの瞬間に音量が跳ねてクリックが出ないようにする */
+    static constexpr double autoGainSwitchSeconds = 0.02;
 
     /** Peak Reduction の初期値。-18 dBFS (RMS) 前後の歌で 1–2 dB 沈む */
     static constexpr float defaultPeakReduction = 25.0f;
@@ -63,6 +65,7 @@ public:
         memoryCharge = coefficient (memoryChargeSeconds);
         memoryDischarge = coefficient (memoryDischargeSeconds);
         makeupCoef = coefficient (makeupSeconds);
+        switchCoef = coefficient (autoGainSwitchSeconds);
         reset();
     }
 
@@ -72,8 +75,11 @@ public:
     /** 今のゲイン (持ち上げる前)。process の前に呼び、そのサンプルにかける */
     float gain() const noexcept { return 1.0f / (1.0f + conductance()); }
 
-    /** 今の持ち上げ量 (リニア)。AUTO GAIN がオフなら 1 */
-    float makeupGain() const noexcept { return autoGain ? std::pow (10.0f, makeupDb * 0.05f) : 1.0f; }
+    /**
+        今の持ち上げ量 (リニア)。AUTO GAIN がオフなら 1 に向かう。
+        沈み量の長い平均 (makeupDb) はオフのあいだも追い続け、切り替えたときは autoGainSwitchSeconds でそこへ移る
+    */
+    float makeupGain() const noexcept { return std::pow (10.0f, appliedMakeupDb * 0.05f); }
 
     /** 今の沈み量 (dB, 0 以上) */
     float reductionDb() const noexcept { return 20.0f * std::log10 (1.0f + conductance()); }
@@ -94,12 +100,13 @@ public:
         memory += (target - memory) * (target > memory ? memoryCharge : memoryDischarge);
 
         makeupDb += (reductionDb() - makeupDb) * makeupCoef;
+        appliedMakeupDb += ((autoGain ? makeupDb : 0.0f) - appliedMakeupDb) * switchCoef;
     }
 
     void reset() noexcept
     {
         cFast = cSlow = memory = 0.0f;
-        makeupDb = 0.0f;
+        makeupDb = appliedMakeupDb = 0.0f;
     }
 
 private:
@@ -112,8 +119,8 @@ private:
     double fs = 48000.0;
     float a = sidechainGain (defaultPeakReduction);
     bool autoGain = true;
-    float attack = 0.0f, fastRelease = 0.0f, memoryCharge = 0.0f, memoryDischarge = 0.0f, makeupCoef = 0.0f;
-    float cFast = 0.0f, cSlow = 0.0f, memory = 0.0f, makeupDb = 0.0f;
+    float attack = 0.0f, fastRelease = 0.0f, memoryCharge = 0.0f, memoryDischarge = 0.0f, makeupCoef = 0.0f, switchCoef = 0.0f;
+    float cFast = 0.0f, cSlow = 0.0f, memory = 0.0f, makeupDb = 0.0f, appliedMakeupDb = 0.0f;
 };
 
 } // namespace kowane::dsp

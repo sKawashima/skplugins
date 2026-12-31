@@ -3,6 +3,7 @@
 #include "OptoComp.h"
 #include "TestSignals.h"
 
+#include <algorithm>
 #include <cmath>
 
 using namespace kowane;
@@ -133,4 +134,32 @@ TEST_CASE ("AUTO GAIN は、沈んだ分を持ち上げて、入力とほぼ同�
     off.setAutoGain (false);
     const auto yOff = run (off, x);
     CHECK (test::rmsDb (yOff, from, x.size()) < test::rmsDb (x, from, x.size()) - 3.0);
+}
+
+TEST_CASE ("AUTO GAIN を切り替えても、持ち上げ量は一度に跳ねず、20 ms ほどで移る")
+{
+    dsp::OptoComp c;
+    c.prepare (fs);
+    c.setPeakReduction (60.0f);
+    c.setAutoGain (false);
+    const float x = static_cast<float> (peakForRms (-9.0));
+    // 長く沈めて、持ち上げ量の平均 (makeupDb) を十分に溜める
+    for (int i = 0; i < static_cast<int> (fs * 10); ++i)
+        c.update (std::abs (x * c.gain()));
+    REQUIRE (c.reductionDb() > 4.0f);
+    REQUIRE (c.makeupGain() == 1.0f);
+
+    c.setAutoGain (true);
+    float prev = c.makeupGain();
+    float maxStepDb = 0.0f;
+    for (int i = 0; i < static_cast<int> (fs * 0.2); ++i)
+    {
+        c.update (std::abs (x * c.gain()));
+        const float g = c.makeupGain();
+        maxStepDb = std::max (maxStepDb, 20.0f * std::log10 (g / prev));
+        prev = g;
+    }
+    // 1 サンプルの変化は 0.01 dB 未満 (クリックにならない) で、0.2 秒後には沈み量の近くまで持ち上がっている
+    CHECK (maxStepDb < 0.01f);
+    CHECK (20.0f * std::log10 (c.makeupGain()) > c.reductionDb() - 1.5f);
 }
