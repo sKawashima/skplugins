@@ -66,12 +66,16 @@ inline std::vector<double> loopLengthChoices (Meter meter)
     return choices;
 }
 
-// GIF の元の再生時間 (秒) が今の BPM で何拍分かを求め、候補のうち最も近い長さを返す。
+// GIF の 1 周の拍数を決めるときの基準のテンポ (Issue #25)
+inline constexpr double referenceBpm = 120.0;
+
+// GIF の元の再生時間 (秒) が基準のテンポ (120 BPM) で何拍分かを求め、候補のうち最も近い長さを返す。
+// 今の BPM は使わない。拍数がテンポで切り替わらないので、GIF の速さは BPM にそのまま比例する (Issue #25)。
 // 近さは比 (対数) で測る。3 拍は 2 拍と 4 拍のちょうど間ではなく、4 拍に近い (log2 で 1.58)
-inline double chooseLoopLength (double totalSeconds, double bpm, Meter meter)
+inline double chooseLoopLength (double totalSeconds, Meter meter)
 {
     const auto choices = loopLengthChoices (meter);
-    const double length = totalSeconds * bpm / 60.0;
+    const double length = totalSeconds * referenceBpm / 60.0;
     if (!(length > 0.0) || !std::isfinite (length))
         return choices.front();
 

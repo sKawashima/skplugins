@@ -178,7 +178,7 @@ void BeatGifEditor::onVBlank()
                 : static_cast<std::int64_t> (std::llround (transport.lastBarStart / beatgif::barLength (meter)));
     }
 
-    const auto loopLength = beatgif::chooseLoopLength (schedule.totalSeconds(), transport.bpm, meter);
+    const auto loopLength = beatgif::chooseLoopLength (schedule.totalSeconds(), meter);
     const auto frame = schedule.frameAt (beatgif::loopPhase (position, meter, loopLength));
     // 虹色の背景は、GIF が 4 周するあいだに 1 周する (Issue #7)
     const auto phase = beatgif::loopPhase (position, meter, loopLength * rainbowLoopsPerCycle);

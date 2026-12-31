@@ -38,38 +38,36 @@ TEST_CASE ("不正な拍子は 4/4 として扱う")
     CHECK (beatgif::sanitizeMeter (Meter{5, 8}).numerator == 5);
 }
 
-TEST_CASE ("4/4 では、元の再生時間が今の BPM で何拍かに最も近い 1/2/4/8/16 拍にする")
+TEST_CASE ("4/4 では、元の再生時間が基準の 120 BPM で何拍かに最も近い 1/2/4/8/16 拍にする")
 {
-    // 120 BPM は 1 拍 0.5 秒
-    CHECK (chooseLoopLength (0.5, 120.0, fourFour) == 1);
-    CHECK (chooseLoopLength (1.0, 120.0, fourFour) == 2);
-    CHECK (chooseLoopLength (2.0, 120.0, fourFour) == 4);
-    CHECK (chooseLoopLength (4.0, 120.0, fourFour) == 8);
-    CHECK (chooseLoopLength (8.0, 120.0, fourFour) == 16);
-    // 同じ GIF でも、BPM が倍なら拍数も倍
-    CHECK (chooseLoopLength (1.0, 240.0, fourFour) == 4);
+    // 基準の 120 BPM では 1 拍 0.5 秒。今の BPM によらず、GIF の長さと拍子だけで決まる (Issue #25)
+    CHECK (chooseLoopLength (0.5, fourFour) == 1);
+    CHECK (chooseLoopLength (1.0, fourFour) == 2);
+    CHECK (chooseLoopLength (2.0, fourFour) == 4);
+    CHECK (chooseLoopLength (4.0, fourFour) == 8);
+    CHECK (chooseLoopLength (8.0, fourFour) == 16);
 }
 
 TEST_CASE ("近さは比で測る (3 拍は 2 拍より 4 拍に近い)")
 {
-    CHECK (chooseLoopLength (1.5, 120.0, fourFour) == 4); // 3 拍
-    CHECK (chooseLoopLength (1.4, 120.0, fourFour) == 2); // 2.8 拍
+    CHECK (chooseLoopLength (1.5, fourFour) == 4); // 3 拍
+    CHECK (chooseLoopLength (1.4, fourFour) == 2); // 2.8 拍
 }
 
 TEST_CASE ("3/4 では 1/3/6/12 拍から選ぶ")
 {
-    CHECK (chooseLoopLength (1.5, 120.0, threeFour) == 3); // 3 拍
-    CHECK (chooseLoopLength (2.0, 120.0, threeFour) == 3); // 4 拍は 3 拍に近い
-    CHECK (chooseLoopLength (3.0, 120.0, threeFour) == 6); // 6 拍
-    CHECK (chooseLoopLength (0.6, 120.0, threeFour) == 1); // 1.2 拍
+    CHECK (chooseLoopLength (1.5, threeFour) == 3); // 3 拍
+    CHECK (chooseLoopLength (2.0, threeFour) == 3); // 4 拍は 3 拍に近い
+    CHECK (chooseLoopLength (3.0, threeFour) == 6); // 6 拍
+    CHECK (chooseLoopLength (0.6, threeFour) == 1); // 1.2 拍
 }
 
 TEST_CASE ("長さは候補の範囲に収める")
 {
-    CHECK (chooseLoopLength (0.01, 120.0, fourFour) == 1);
-    CHECK (chooseLoopLength (600.0, 120.0, fourFour) == 16);
-    CHECK (chooseLoopLength (0.0, 120.0, fourFour) == 1);
-    CHECK (chooseLoopLength (1.0, 0.0, fourFour) == 1);
+    CHECK (chooseLoopLength (0.01, fourFour) == 1);
+    CHECK (chooseLoopLength (600.0, fourFour) == 16);
+    CHECK (chooseLoopLength (0.0, fourFour) == 1);
+    CHECK (chooseLoopLength (-1.0, fourFour) == 1);
 }
 
 TEST_CASE ("曲の先頭から数えるときの 1 周の位置 (4/4)")
