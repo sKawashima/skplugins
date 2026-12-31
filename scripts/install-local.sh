@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 手元の Mac で、全プラグインを Release でビルドし、VST3 を OS のプラグインフォルダ (~/Library/Audio/Plug-Ins/VST3) に入れる。
-# master にマージしたあと、sync-main から呼ぶ (.claude/skills/sync-main)。手で流してもよい
+# master にマージしたあと、sync-main から呼ぶ (.claude/skills/sync-main)。手で流してもよい。
+# マージ前の UI の確認では、PR の worktree で流して、その PR のビルドを入れる (.claude/skills/review-pr の「ユーザーの確認」)。
+# master のビルドに戻すときは、メインの checkout で流す
 #
 #   bash scripts/install-local.sh
 #
@@ -21,10 +23,12 @@ build="$root/build/local"
 dest="$HOME/Library/Audio/Plug-Ins/VST3"
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 
-# 同時に 2 つ流れると、同じビルドフォルダと同じ一時的な名前を取り合うので、1 つずつにする。
+# 同時に 2 つ流れると、同じプラグインフォルダの同じ一時的な名前を取り合うので、1 つずつにする。
+# worktree で流したものとも取り合うので、ロックはメインの checkout (git worktree list の 1 行目) に置く。
 # 強制終了などでロックが残ったときは、ほかに流れていないことを確かめてから、手でフォルダを消す
-mkdir -p "$root/build"
-lock="$root/build/.install-local.lock"
+main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+mkdir -p "$main/build"
+lock="$main/build/.install-local.lock"
 if ! mkdir "$lock" 2>/dev/null; then
 	echo "ERROR: ほかの install-local.sh が流れている ($lock があり、pid $(cat "$lock/pid" 2>/dev/null || echo 不明))。流れていなければ、そのフォルダを消してから流し直す" >&2
 	exit 1
@@ -124,6 +128,12 @@ for bundle in "${bundles[@]}"; do
 	# ビルドが出すバンドルは、署名が中身と合っていないことがある。配布物 (scripts/package.sh) と同じく ad-hoc で署名し直す
 	codesign --force --sign - "$stage"
 done
+
+# worktree (PR のブランチなど) のビルドを入れるときは、メインの checkout の「入れたコミット」の記録を消す。
+# プラグインフォルダが master のビルドではなくなるので、次の sync-main で master のビルドを入れ直させる
+if [ "$root" != "$main" ]; then
+	rm -f "$main/build/local/.installed-commit"
+fi
 
 # 置き換える。元のバンドルは .<名前>.previous に退かしておき、途中で失敗・中断したら、置き換えたものを全部元に戻す
 swapping=1

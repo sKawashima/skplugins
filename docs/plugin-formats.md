@@ -6,13 +6,16 @@
 | --- | --- | --- | --- |
 | VST3 | ○ | ○ | 常に |
 | AU (AUv2) | ○ | — | 常に(AU は macOS だけの規格) |
-| Standalone | ○ | ○ | 常に(UI の確認用) |
 
 全プラグイン共通で、`cmake/SkPlugin.cmake` の `SKP_PLUGIN_FORMATS` が決める。
 
 ## VST2 は出さない
 
 VST3 と AU だけを出すと決めた(2026-12-31)。VST2 はビルドに Steinberg の VST2 SDK が要り、JUCE には入っていない(JUCE の CMake API のドキュメント: `FORMATS` に `VST` を渡すには、先に `juce_set_vst2_sdk_path` を呼ぶ必要がある)。SDK は持っていない。
+
+## Standalone は作らない
+
+Standalone 版は配布せず、UI の確認だけに使っていたが、CI の時間を減らすためにビルドもやめた(2026-12-31、#22)。UI は、VST3 を手元のプラグインフォルダに入れて DAW で確かめる(`review-pr` スキルの「ユーザーの確認」)。
 
 ## リリース後に変えられないもの
 

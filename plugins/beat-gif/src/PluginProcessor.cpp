@@ -51,7 +51,7 @@ void BeatGifProcessor::processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer
     if (const auto ppq = position->getPpqPosition())
         t.ppq = *ppq;
     else if (const auto seconds = position->getTimeInSeconds())
-        t.ppq = *seconds * t.bpm / 60.0; // Standalone は経過時間だけを渡すので、今のテンポで拍に直す
+        t.ppq = *seconds * t.bpm / 60.0; // 経過時間だけを渡すホストでは、今のテンポで拍に直す
 
     const auto signature = position->getTimeSignature();
     t.hasTimeSignature = signature.hasValue();

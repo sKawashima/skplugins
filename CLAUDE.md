@@ -1,12 +1,12 @@
 # skplugins
 
-オーディオプラグイン(VST3 / AU / Standalone。VST2 は出さない)を複数まとめて管理する monorepo。JUCE + CMake で作り、DSP・UI・ビルド設定はプラグイン間で使い回す。対象 OS は macOS と Windows。
+オーディオプラグイン(VST3 / AU。VST2 と Standalone は出さない)を複数まとめて管理する monorepo。JUCE + CMake で作り、DSP・UI・ビルド設定はプラグイン間で使い回す。対象 OS は macOS と Windows。
 
 ## 必読ドキュメント
 
 - `docs/architecture.md` — フォルダ構成、使い回す要素の置き場所の決め方、UI の方針
 - `docs/release.md` — リリースの仕組み(版番号、zip の中身、署名していないこと)
-- `docs/plugin-formats.md` — 出力フォーマット(VST2 を出さない理由を含む)、プラグインの ID、リリース後に変えられないもの
+- `docs/plugin-formats.md` — 出力フォーマット(VST2・Standalone を出さない理由を含む)、プラグインの ID、リリース後に変えられないもの
 
 ## 進め方
 
