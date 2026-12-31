@@ -37,8 +37,8 @@ KowaneVoxClearEditor::KowaneVoxClearEditor (KowaneVoxClearProcessor& p)
         k.setLookAndFeel (&knobLookAndFeel);
         addAndMakeVisible (k);
         sliderAttachments.push_back (std::make_unique<SliderAttachment> (owner.parameters, id, k));
-        if (auto* param = owner.parameters.getParameter (id))
-            k.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
+        // SliderAttachment はダブルクリック / Alt+クリックで初期値に戻す操作を有効にするので、作ったあとで止める (Issue #33)
+        k.setDoubleClickReturnValue (false, 0.0);
     };
     attachKnob (hpFreqKnob, param::hpFreq);
     attachKnob (gateThresholdKnob, param::gateThreshold);

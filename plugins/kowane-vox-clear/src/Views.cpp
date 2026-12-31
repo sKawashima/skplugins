@@ -55,9 +55,13 @@ void KnobLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wid
     g.drawLine ({c, c.getPointOnCircumference (r * 0.62f, angle)}, track * 0.85f);
 }
 
-Knob::Knob (juce::String l) : juce::Slider (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox), label (std::move (l))
+Knob::Knob (juce::String l) : juce::Slider (juce::Slider::RotaryVerticalDrag, juce::Slider::NoTextBox), label (std::move (l))
 {
     setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+    // 値を変える操作は上下のドラッグだけにする (Issue #33)。ホイールと、修飾キーで速度モードに切り替える操作を止める。
+    // ダブルクリック / Alt+クリックで初期値に戻す操作は、SliderAttachment が有効にするので、エディターで付けたあとに止める
+    setScrollWheelEnabled (false);
+    setVelocityModeParameters (1.0, 1, 0.0, false);
 }
 
 void Knob::paint (juce::Graphics& g)
