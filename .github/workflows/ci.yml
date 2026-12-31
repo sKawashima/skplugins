@@ -5,6 +5,10 @@ on:
   push:
     branches: [master]
 
+# 取ってきた依存 (JUCE・Catch2) のコードをビルドで動かすので、トークンは読み取りだけにする
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

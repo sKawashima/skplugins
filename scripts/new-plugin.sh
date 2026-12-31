@@ -9,6 +9,8 @@
 #   PLUGIN_CODE        4 文字の英字で、大文字はちょうど 1 つ (AU の制約)。ほかのプラグインと重ならないこと
 #   表示名             DAW に出る名前
 set -euo pipefail
+# UTF-8 のロケールでは、macOS の bash 3.2 の [A-Z] が小文字にも当たり、大文字の数を数えられない
+export LC_ALL=C
 
 usage() {
 	sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'

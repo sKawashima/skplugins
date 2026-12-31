@@ -104,6 +104,15 @@ for dir in "$main"/.worktrees/*/*/; do
 		continue
 	fi
 	grep -qxF "$dir" <<<"$registered" && continue
+	# 登録済みの worktree の中 (worktree が .worktrees の 1 階層目にある) や、worktree を中に持つフォルダ
+	# (worktree が 3 階層目より深くにある) は、残骸ではない
+	related=false
+	while IFS= read -r wt; do
+		[ "$wt" = "$main" ] && continue
+		case "$dir/" in "$wt"/*) related=true ;; esac
+		case "$wt/" in "$dir"/*) related=true ;; esac
+	done <<<"$registered"
+	$related && continue
 	found=true
 	# 手で置いた別のリポジトリかもしれないので消さない
 	if [ -e "$dir/.git" ]; then

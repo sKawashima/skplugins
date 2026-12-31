@@ -99,7 +99,11 @@ jobs:
       run:
         shell: bash
     steps:
+      # このジョブは取ってきた依存 (JUCE・Catch2) のコードをビルドで動かす。書き込めるトークンを .git/config に残さず、
+      # zip を上げる step にだけ渡す
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Configure
         env:
