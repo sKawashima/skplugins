@@ -5,8 +5,8 @@ namespace nagi
 
 namespace
 {
-/** 平均を取る幅 (オクターブ) */
-constexpr double smoothingOctaves = 1.0 / 6.0;
+/** 平均を取る幅 (オクターブ)。広いほど線は落ち着くが、細い山は台形に潰れる */
+constexpr double smoothingOctaves = 1.0 / 24.0;
 /** 1 フレームごとに前の値を残す割合 (パワーの指数平均)。ピンクノイズの揺れを抑えて平らに読めるようにする */
 constexpr double temporalKeep = 0.85;
 } // namespace
