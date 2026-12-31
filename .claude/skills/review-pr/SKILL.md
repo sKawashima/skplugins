@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: PR を出した後、/code-review (high) で PR をレビューして指摘に対応する (直して push)。指摘が残らなくなり CI が通ったらマージし、sync-main と cleanup-worktrees を流す。PR を作成した直後に使う。引数は PR 番号
+description: PR を出した後、/code-review (high) で PR をレビューして指摘に対応する (直して push)。指摘が残らなくなり CI が通ったら、ユーザーの確認を取ってからマージし、sync-main と cleanup-worktrees を流す。PR を作成した直後に使う。引数は PR 番号
 ---
 
 # review-pr
@@ -21,7 +21,6 @@ Dependabot の PR にも、自分で出した PR と同じように使ってよ�
 - 衝突の解消のあとのレビューの記録: `## /code-review (high, 衝突の解消後) <SHA>`(3)。レビューの回数には数えない
 - 衝突の解消の記録: `## review-pr: 衝突の解消 <SHA>`(5)。レビューの回数には数えない
 - 人の指摘(スレッドではないもの)への返答: `## review-pr: 返答`。いつ投稿してもよく、レビューの回数には数えない
-- スクリーンショット: `## Screenshot`
 
 ## 0. 始める前に確かめる
 
@@ -81,7 +80,6 @@ Skill ツールで `code-review` を `high <PR 番号>` で起動する(レベ�
 - **正しくないと判断した指摘** → 直さない。理由を根拠(コード・仕様・docs)つきで残す
 - **仕様の判断が要る指摘**(CLAUDE.md の「仕様を独断で決めない」に当たるもの。拒否するか・初期値・表示の範囲・既存データの扱いなど) → 直さず、AskUserQuestion でユーザーに聞く。答えが出たら対応して続ける
 - 人の指摘を直したら、push のあと 5 の「人のレビュー」のとおり返答する(スレッドなら返信して resolve、スレッドでないものは `## review-pr: 返答`)。3 の記録に書くだけでは、5 で未対応として拾い直してしまう
-- UI に変化が出る修正は、CLAUDE.md どおり描画を確認してスクリーンショットを PR に添付する
 
 **手元のチェックは、その worktree の `build/check` で走る。**依存(JUCE・Catch2)はメインの checkout の `.deps/` を全 worktree で共有している(`cmake/Dependencies.cmake`)。共有するのはソースだけで、版ごとにフォルダが分かれるので、依存の版を変える PR を手元で確かめても、ほかの worktree のビルドには影響しない。
 
@@ -247,7 +245,7 @@ gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$
 gh api graphql -f query='query($o:String!,$r:String!,$n:Int!,$after:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:100){pageInfo{hasNextPage} nodes{databaseId createdAt author{__typename login} path line body}}}}}}}' -f o=<owner> -f r=<repo> -F n=<PR 番号>
 ```
 
-- コメント・レビューのうち、先頭が `## /code-review (high`・`## review-pr: 返答`・`## review-pr: 衝突の解消`・`## Screenshot` のものと、`gh` のユーザーが投稿した `@dependabot ` で始まる 1 行だけのもの(5 の rebase の依頼)は、このスキルが投稿したものなので飛ばす。本文が空のレビュー(スレッドへの返信で作られる)も飛ばす
+- コメント・レビューのうち、先頭が `## /code-review (high`・`## review-pr: 返答`・`## review-pr: 衝突の解消` のものと、`gh` のユーザーが投稿した `@dependabot ` で始まる 1 行だけのもの(5 の rebase の依頼)は、このスキルが投稿したものなので飛ばす。本文が空のレビュー(スレッドへの返信で作られる)も飛ばす
 - 残ったものが人の指摘。それより後の時刻の `## review-pr: 返答` で、その指摘への対応を書いていれば対応済み。ただし、その指摘への最新の返答が `未決` なら未対応のまま(ユーザーの判断待ち)
 - スレッドは、bot 以外(`author.__typename` が `Bot` でない)のコメントが 1 つでも入っていれば人のスレッドとして読む(bot が開いたスレッドに人が返信している場合も含む)。bot のコメントしか無いスレッドだけを飛ばす。対応済みかは resolve 済みかどうかで判断する
 - コメント・レビューが 100 件を超える PR では古いものが取れない。超えていたら(`comments` か `reviews` が 100 件ちょうど返ったら)止めてユーザーに報告する
@@ -284,6 +282,21 @@ gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$
 - 人が付けた未解決のレビュースレッドが無い
 - 人の Changes requested が残っていない
 - 人の指摘(スレッドではないもの)で、未対応のもの(最新の返答が `未決` のものを含む)が無い
+- 上の条件がそろったあとで、マージするコミットについて、ユーザーがマージしてよいと答えた(下の「ユーザーの確認」)
+
+### ユーザーの確認
+
+上の条件がすべてそろったら、マージの前に毎回、AskUserQuestion でユーザーにマージしてよいかを聞く。UI に変化が無い PR・Dependabot の PR でも省かない(master に入れたものはそのまま配布されるため)。答えが出るまではマージしない。
+
+- 問いには、PR の番号とタイトル、マージするコミットの短い SHA、変更の要点、レビューの回数と直さなかった指摘を書く。UI に変化がある PR では、ユーザーが見るところ(どのプラグインの、どの画面・操作か)と、PR の head を Standalone 版で起動する方法も書く。起動する方法には次を書く:
+  - PR のブランチの worktree の絶対パス(メインの checkout は master にいるので、そこでビルドすると PR の変更が入らない)
+  - そこで、起動の前に毎回流すビルドのコマンド: `bash scripts/check.sh`(Release でビルドし、OS のプラグインフォルダには触れない。`dev` のプリセットはビルド後にプラグインフォルダへコピーするので、マージしない PR のビルドで DAW が読むプラグインを上書きしてしまう。使わない)。すでにビルドしたものがあっても、マージするコミットからビルドしたとは限らないので、そのまま起動してもらわない
+  - ビルドでできる Standalone 版の絶対パス。JUCE は `<worktree>/build/check/plugins/<フォルダ名>/<ターゲット名>_artefacts/Release/Standalone/` の下に作る
+- このスキルはスクリーンショットを撮らず、PR にも添えない
+- 選択肢は「マージする」と「マージしない」にする。直してほしい点は「Other」で書いてもらう
+- **マージする** → `gh pr merge` の直前に、5 の「人のレビュー」をもう一度見る(答えを待つあいだに、人のスレッド・Changes requested・コメントが付いていることがある)。新しい人の指摘があればマージせず、5 のとおり対応する。head が変わっていないことは、この下の `--match-head-commit` で確かめる
+- **マージしない・直してほしい点がある** → マージしない。直してほしい点は人の指摘と同じく 2 のとおり対応して push し、0 からやり直す(レビューの回数の数え方は変えない)。何も直さずに止めるなら報告して終わる
+- 確認を取ったあとで head が変わったら(push した・ほかから push された・衝突を解消した)、その確認は使わない。新しい head で条件を確かめ直し、もう一度聞く
 
 ```bash
 gh pr merge <PR 番号> --merge --match-head-commit <マージするコミットの SHA (40 文字)>
