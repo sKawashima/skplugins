@@ -42,7 +42,7 @@ master にマージしたあと、`sync-main` スキルが `scripts/install-loca
 - **きっかけは `sync-main`。** 今の master が、前に入れたコミット(`build/local/.installed-commit`)と違えば、変更の中身は問わずビルドする(`build/local` を使い回すので、変更が小さければ短く済む)。`start-task` が着手時に `sync-main` を呼ぶときは入れない(`--no-install`)。そのとき取り込んだ分や、前に失敗した分は、次の `sync-main` で入る
 - **GitHub Releases の zip ではなく、手元でビルドする。** `local` preset(Release。この Mac の CPU だけ向けで、universal binary にしない。版番号の patch は 0)
 - **入れるのは全プラグイン(`plugins/_template` を除く)の VST3 だけ。** VST3 のターゲット(`skp_vst3`)だけをビルドする。置き場所は `~/Library/Audio/Plug-Ins/VST3`。AU は入れない。配布物と同じく ad-hoc で署名し直す
-- **前に入れて、今回は作らないバンドルは消す。** 入れたバンドルの名前をメインの checkout の `build/.installed-bundles` に書いておき、次に入れるときに、そこにあって今回のビルドに無いもの(PR で足した・名前を変えたプラグイン)を消す。記録に無いバンドルには触れない
+- **前に入れて、今回は作らないバンドルは消す。** 入れたバンドルの名前をメインの checkout の `build/.installed-bundles` に書いておき、メインの checkout で入れるときに、そこにあって今回のビルドに無いもの(worktree から入れた、PR で足した・名前を変えたプラグイン)を消す。worktree で入れるときは何も消さない(base より古いブランチは、master にあるプラグインを作らないことがあるため)。記録に無いバンドルには触れない
 - **同じ名前のバンドルは置き換える。** 開発用ビルド(Debug)が入っていても Release で上書きする。Debug に戻すときは `dev` preset でビルドし直す。このリポジトリが作るバンドルにしか触れない
 - **失敗したときは元のプラグインが残る。** 全プラグインのビルドと置き換えの用意が通ってから置き換え、置き換えの途中で失敗したら、置き換えたものを元に戻す。`sync-main` は終了コード 4 で知らせる(pull は済んでいる)。強制終了などで置き換えの途中で止まったときは、次に流したときに、退かしたままの元のバンドルを戻す
 - **マージ前の UI の確認では、PR の worktree の中で、メインの checkout のスクリプトを流す**(`bash <メインの checkout>/scripts/install-local.sh`。ビルドするのは流したフォルダのソース)。その PR のビルドが入る(`review-pr` スキルの「ユーザーの確認」)。このとき、メインの checkout の `build/local/.installed-commit` を消すので、次の `sync-main` で master のビルドに戻る。すぐ戻すときは、メインの checkout で `bash scripts/install-local.sh` を流す

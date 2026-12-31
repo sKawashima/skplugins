@@ -11,8 +11,8 @@
 # 同じ名前のバンドル (開発用の Debug を含む) は置き換える。このリポジトリが作るバンドルにしか触れない。
 # 全プラグインのビルドと、置き換える前の用意が全部通ってから置き換える。置き換えの途中で失敗したら、置き換えたものを元に戻す。
 # 入れ終わったら、入れたコミットを build/local/.installed-commit に書く (sync-main が、入れ損ねたコミットを見つけるのに使う)。
-# 入れたバンドルの名前は、メインの checkout の build/.installed-bundles に書く。次に入れるときに、そこにあって今回は作らない
-# バンドル (PR で足した・名前を変えたプラグイン) を消す
+# 入れたバンドルの名前は、メインの checkout の build/.installed-bundles に書く。メインの checkout で入れるときに、そこにあって
+# 今回は作らないバンドル (worktree から入れた、PR で足した・名前を変えたプラグイン) を消す
 set -euo pipefail
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -67,11 +67,21 @@ trap on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# 前に入れたバンドルのうち、今回は作らないものを消す (前の実行が worktree から入れた、master に無いプラグインなど)。
-# 消すのは、このスクリプトが入れたと記録したものだけ。置き換えが全部済んだあとに呼ぶ
+# メインの checkout で入れるときは、前に入れたバンドルのうち、今回は作らないものを消す (前の実行が worktree から入れた、
+# master に無いプラグインなど)。消すのは、このスクリプトが入れたと記録したものだけ。
+# worktree で入れるときは何も消さず、記録に足すだけにする (base より古いブランチでは、master にあるプラグインを作らないため)。
+# 置き換えが全部済んだあとに呼ぶ
 manifest="$main/build/.installed-bundles"
 finish_bundles() {
 	local old new
+	if [ "$root" != "$main" ]; then
+		{
+			[ -f "$manifest" ] && cat "$manifest"
+			[ "$#" -gt 0 ] && printf '%s\n' "$@"
+		} | sort -u >"$manifest.new"
+		mv "$manifest.new" "$manifest"
+		return
+	fi
 	if [ -f "$manifest" ]; then
 		while IFS= read -r old; do
 			# 記録が壊れていても、プラグインフォルダの外や VST3 以外には触れない
