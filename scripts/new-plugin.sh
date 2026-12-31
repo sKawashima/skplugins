@@ -27,7 +27,8 @@ cd "$root"
 [[ $code =~ ^[A-Za-z]{4}$ ]] || { echo "ERROR: PLUGIN_CODE は英字 4 文字: $code"; exit 1; }
 upper=${code//[^A-Z]/}
 [ ${#upper} -eq 1 ] || { echo "ERROR: PLUGIN_CODE の大文字はちょうど 1 つ: $code"; exit 1; }
-[[ -n $name && $name != *'"'* && $name != *'\'* && $name != *'&'* && $name != *'|'* && $name != *$'\n'* ]] || { echo "ERROR: 表示名は空にできず、\" \\ & | と改行は使えない"; exit 1; }
+# 表示名は、出力するファイルの名前と CMake の引数になる。パスの区切り・CMake のリストの区切り・変数の展開になる文字は使えない
+[[ -n $name && $name != *['"\&|/:;$`']* && $name != *$'\n'* ]] || { echo "ERROR: 表示名は空にできず、\" \\ & | / : ; \$ \` と改行は使えない"; exit 1; }
 [ ! -e "plugins/$dir" ] || { echo "ERROR: plugins/$dir はすでにある"; exit 1; }
 
 # PLUGIN_CODE とターゲット名は、ほかのプラグインと重ならないこと (大文字小文字の違いだけも不可。Bundle ID が小文字になるため)

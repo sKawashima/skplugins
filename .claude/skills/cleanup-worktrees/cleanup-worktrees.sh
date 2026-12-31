@@ -14,7 +14,8 @@ git fetch --prune --quiet origin
 
 # cwd が dir の中にあるプロセスの PID (dir 自身を含む)
 pids_in() {
-	lsof -a -d cwd -F pn 2>/dev/null | awk -v dir="$1" '
+	# UTF-8 でないロケールでは、lsof がパスの ASCII でない文字を \\xNN と書き出し、日本語などの入ったパスと一致しなくなる
+	LC_ALL=en_US.UTF-8 lsof -a -d cwd -F pn 2>/dev/null | awk -v dir="$1" '
 		/^p/ { pid = substr($0, 2) }
 		/^n/ { path = substr($0, 2); if (path == dir || index(path, dir "/") == 1) print pid }
 	' | sort -u

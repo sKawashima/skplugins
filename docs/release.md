@@ -14,8 +14,8 @@ master にマージするたびに、`.github/workflows/release.yml` が全プ�
 ## 流れ
 
 1. `create-release` — 配布するプラグインを数え、版番号を決めて、下書きのリリースを作る
-2. `build`(macOS / Windows) — `cmake --preset release -DSKP_VERSION=<版番号>` でビルドし、`scripts/package.sh` で zip にして、下書きのリリースに上げる
-3. `publish` — OS ごとの zip の数がプラグインの数と合っていることを確かめてから、公開する。合わなければ下書きのまま残る
+2. `build`(macOS / Windows) — `cmake --preset release -DSKP_VERSION=<版番号>` でビルドし、`scripts/package.sh` で zip にして、artifact として渡す。取ってきた依存(JUCE・Catch2)のコードを動かすジョブなので、リポジトリに書き込めるトークンは渡さない
+3. `publish` — OS ごとの zip の数がプラグインの数と合っていることを確かめてから、下書きのリリースに上げて公開する。合わなければ下書きのまま残る
 
 ## zip
 

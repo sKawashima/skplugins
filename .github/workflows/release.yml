@@ -4,8 +4,9 @@
 # 版番号は全プラグイン共通で、version.txt の major.minor に、このワークフローの実行番号を patch として付ける (例: 0.1.42)。
 # リポジトリには書き戻さない。minor 以上を上げたいときだけ version.txt を手で変える。
 #
-# OS ごとのビルドが同じリリースを同時に作り合わないよう、先に下書きのリリースを 1 つ作り、
-# 各ビルドはそこに zip を上げ、全部そろってから公開する。
+# 先に下書きのリリースを 1 つ作り、OS ごとのビルドが作った zip を publish がそこに上げ、全部そろってから公開する。
+# ビルドのジョブは、取ってきた依存 (JUCE・Catch2) のコードを動かすので、リポジトリに書き込めるトークンを渡さない。
+# zip は artifact で publish に渡す。
 #
 # Apple の署名と notarization はしていない (#2)。
 name: release
@@ -84,8 +85,9 @@ jobs:
   build:
     needs: create-release
     if: needs.create-release.outputs.plugins != '0'
+    # このジョブは取ってきた依存 (JUCE・Catch2) のコードをビルドで動かす。書き込めるトークンは渡さない
     permissions:
-      contents: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -99,8 +101,6 @@ jobs:
       run:
         shell: bash
     steps:
-      # このジョブは取ってきた依存 (JUCE・Catch2) のコードをビルドで動かす。書き込めるトークンを .git/config に残さず、
-      # zip を上げる step にだけ渡す
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -116,7 +116,42 @@ jobs:
       - name: Package
         env:
           VERSION: ${{ needs.create-release.outputs.version }}
-        run: bash scripts/package.sh "$VERSION" "${{ matrix.os }}" dist
+          OS_NAME: ${{ matrix.os }}
+        run: bash scripts/package.sh "$VERSION" "$OS_NAME" dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.os }}
+          path: dist/*.zip
+          if-no-files-found: error
+          # zip をもう一度 zip にしない
+          compression-level: 0
+
+  publish:
+    needs: [create-release, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      # zip の抜けた OS やプラグインがあるまま公開しない
+      - name: Check zips
+        env:
+          PLUGINS: ${{ needs.create-release.outputs.plugins }}
+        run: |
+          ls -l dist
+          for os in macos windows; do
+            n=$(find dist -maxdepth 1 -name "*-${os}.zip" | wc -l | tr -d ' ')
+            if [ "$n" != "$PLUGINS" ]; then
+              echo "${os} の zip が ${n} 個です (期待は ${PLUGINS} 個)" >&2
+              exit 1
+            fi
+          done
 
       - name: Upload
         env:
@@ -125,32 +160,10 @@ jobs:
         # やり直しのときは、前に上げた同じ名前の zip を置き換える
         run: gh release upload "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --clobber
 
-  publish:
-    needs: [create-release, build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      # zip の抜けた OS やプラグインがあるまま公開しない
-      - name: Check assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.create-release.outputs.tag }}
-          PLUGINS: ${{ needs.create-release.outputs.plugins }}
-        run: |
-          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
-          echo "$assets"
-          for os in macos windows; do
-            n=$(grep -c -- "-${os}\.zip$" <<<"$assets" || true)
-            if [ "$n" != "$PLUGINS" ]; then
-              echo "${os} の zip が ${n} 個です (期待は ${PLUGINS} 個)" >&2
-              exit 1
-            fi
-          done
-
       # 「最新」は作った日時と版番号で GitHub に決めさせる (make_latest: legacy)。
       # 続けてマージして古い版のほうが後に公開されても、古い版が最新にならない
-      - env:
+      - name: Publish
+        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.create-release.outputs.tag }}
         run: |
