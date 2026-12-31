@@ -65,3 +65,15 @@ JUCE の UI は、部品の見た目が決まっているわけではなく、�
 JUCE と Catch2 は `cmake/Dependencies.cmake` で版を固定し、configure のときに `git clone` で取ってくる。置き場は、メインの checkout の `.deps/<名前>-<版>`。worktree からビルドしても同じ場所を使うので、worktree ごとに clone し直さない。
 
 共有するのはソースだけで、依存のビルドはビルドフォルダごと(`build/<preset>/_deps`)に分かれる。フォルダの名前に版が入るので、版を上げても、古い版を使っているほかの worktree のビルドには影響しない。使わなくなった版のフォルダは手で消す。
+
+## CI のビルド
+
+CI(`.github/workflows/ci.yml` の `check`)は、手元の `bash scripts/check.sh` と同じ preset(`check`)で configure・ビルド・テストを流す。違いは、時間を縮めるための次の 3 点だけ(#5):
+
+- **Windows は Ninja でビルドする。** 手元の既定(Visual Studio のジェネレーター)は、ファイル単位の並列が効きにくく、コンパイル結果のキャッシュも挟めない。ジェネレーターは preset ではなく、ワークフローの configure で `-G Ninja` を渡して変える(手元には Ninja を要求しない)
+- **コンパイル結果を sccache でキャッシュする。** JUCE の版を変えないかぎり、JUCE 本体のコンパイルは前の実行の結果を使い回す。Release はリンク時最適化をするので、リンクの時間はキャッシュでは縮まない
+- **依存(JUCE・Catch2)のソースの `.deps/` をキャッシュする。** キーは `cmake/Dependencies.cmake` の中身
+
+キャッシュは master への push のときだけ保存し、PR の実行は読むだけにする。PR の実行は master のキャッシュを読める(GitHub の仕様)。PR ごとに保存すると、リポジトリあたりの容量の上限を PR のキャッシュが使い、master のキャッシュが追い出されやすくなる。
+
+リリース(`release.yml`)は、Windows を Ninja にすることだけ CI とそろえ、キャッシュは使わない。配布物は毎回ソースから作る。
