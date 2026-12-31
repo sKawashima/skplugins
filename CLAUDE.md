@@ -10,7 +10,7 @@
 
 ## 進め方
 
-- タスク管理は GitHub Issues(`gh issue list`)。着手時に Issue を参照し、自身を Assign(`gh issue edit <番号> --add-assignee @me`)してから進める。完了時にクローズする
+- タスク管理は GitHub Issues(`gh issue list`)。着手時に Issue を参照し、自身を Assign(`gh issue edit <番号> --add-assignee @me`)してから進める。着手時(作業を始める前)に `start-task` スキルで master を最新にし、worktree をそこに追従させる。完了時にクローズする
 - PR がマージされたら `sync-main` スキルでメインの checkout(master)を最新にする
 - PR がマージされたら `cleanup-worktrees` スキルで、マージ済み・使っていない worktree と消えた worktree の残骸を片付ける。別セッションが使っている worktree や未 push のコミットがあるものは残す
 - **ユーザーへの応答・報告は日本語で書く。** ツールの出力やシステムの通知が英語続きでも、最終報告まで日本語を保つ

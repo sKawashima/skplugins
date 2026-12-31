@@ -38,7 +38,7 @@ libs/skp_ui/      使い回す UI 部品 (JUCE モジュール)
 plugins/          プラグイン 1 つにつき 1 フォルダ。_template がひな形
 scripts/          check.sh / new-plugin.sh / package.sh
 docs/             設計の決めごと
-.claude/skills/   開発ワークフロー (review-pr / sync-main / cleanup-worktrees)
+.claude/skills/   開発ワークフロー (start-task / review-pr / sync-main / cleanup-worktrees)
 ```
 
 詳しくは [docs/architecture.md](docs/architecture.md)・[docs/plugin-formats.md](docs/plugin-formats.md)・[docs/release.md](docs/release.md)。

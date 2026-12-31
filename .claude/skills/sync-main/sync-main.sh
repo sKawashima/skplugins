@@ -10,12 +10,12 @@ echo "main checkout: $main"
 branch=$(git branch --show-current)
 if [ "$branch" != "master" ]; then
 	echo "STOP: メインの checkout が master ではなく '$branch' にいる。切り替えはしない"
-	exit 1
+	exit 3
 fi
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
 	echo "STOP: メインの checkout に未コミットの変更がある"
 	git status --short --untracked-files=no
-	exit 1
+	exit 3
 fi
 
 before=$(git rev-parse HEAD)
