@@ -11,7 +11,11 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/version.txt" skp_major_minor LIMIT_COU
 if(NOT skp_major_minor MATCHES "^[0-9]+\\.[0-9]+$")
 	message(FATAL_ERROR "version.txt は major.minor の形にする: '${skp_major_minor}'")
 endif()
-set(SKP_VERSION "${skp_major_minor}.0" CACHE STRING "全プラグイン共通の版番号 (major.minor.patch)")
+# -DSKP_VERSION で渡されたときだけ、その値を使う。既定の値はキャッシュに入れない
+# (入れると、version.txt を変えても、前に configure したときの値が残る)
+if(NOT DEFINED CACHE{SKP_VERSION})
+	set(SKP_VERSION "${skp_major_minor}.0")
+endif()
 if(NOT SKP_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
 	message(FATAL_ERROR "SKP_VERSION は major.minor.patch の形にする: '${SKP_VERSION}'")
 endif()
@@ -22,6 +26,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# ソースは UTF-8 で書く。MSVC は既定ではシステムの文字コードで読むので、日本語の文字列が化けないよう明示する
+if(MSVC)
+	add_compile_options(/utf-8)
+endif()
 
 option(SKP_BUILD_TESTS "共有ライブラリの単体テストをビルドする" ON)
 
