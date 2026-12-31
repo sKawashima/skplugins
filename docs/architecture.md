@@ -1,0 +1,66 @@
+# 構成
+
+## フォルダ
+
+```
+skplugins/
+├── CMakeLists.txt          ルート。依存 → 共有ライブラリ → plugins/* の順に足す
+├── CMakePresets.json       dev (Debug + プラグインフォルダへコピー) / check (Release。CI と同じ) / release (配布用)
+├── version.txt             全プラグイン共通の版番号 (major.minor)
+├── cmake/
+│   ├── Dependencies.cmake  JUCE・Catch2 の版の固定と取得
+│   └── SkPlugin.cmake      skp_add_plugin()。全プラグイン共通の設定
+├── libs/                   使い回す要素
+│   ├── skp_dsp/            JUCE に依存しない DSP (ヘッダーのみ)。tests/ に単体テスト
+│   └── skp_ui/             UI 部品。JUCE モジュール
+├── plugins/
+│   ├── _template/          ひな形 (ゲインだけのエフェクト)。毎回ビルドされる
+│   └── <プラグイン>/
+│       ├── CMakeLists.txt  skp_add_plugin() を呼ぶだけ
+│       └── src/            PluginProcessor / PluginEditor
+├── scripts/                check.sh / new-plugin.sh / package.sh
+├── docs/
+└── .claude/skills/         review-pr / sync-main / cleanup-worktrees
+```
+
+`plugins/` 直下で `CMakeLists.txt` を持つフォルダは、ルートの `CMakeLists.txt` が自動でビルド対象にする。登録する場所は無い。
+
+## 使い回す要素の置き場所
+
+| 置くもの | 置き場所 | JUCE への依存 | テスト |
+| --- | --- | --- | --- |
+| 信号処理の計算(フィルター、エンベロープ、dB 変換など) | `libs/skp_dsp` | なし | Catch2 で単体テストする |
+| UI 部品(LookAndFeel、ノブ、メーターなど) | `libs/skp_ui` | あり | Standalone 版で描画を確かめる |
+| ビルドの設定(会社名、フォーマット、版番号、コンパイルオプション) | `cmake/SkPlugin.cmake` | — | — |
+| そのプラグインだけのもの | `plugins/<プラグイン>/src` | あり | — |
+
+決め方:
+
+- **2 つ目のプラグインで要るとわかった時点で `libs/` に移す。** 使うかどうかわからないものを先に `libs/` に作らない
+- **信号処理は、JUCE の型を使わずに書けるなら `libs/skp_dsp` に置く。** JUCE をビルドせずにテストできるので、テストが速い
+- **JUCE に依存する共有コードは、JUCE モジュールの形(`libs/skp_ui` と同じ形)にする。** 静的ライブラリにして JUCE のモジュールをリンクすると、プラグインの中に JUCE のコードが二重に入る(JUCE の CMake API のドキュメントの `juce_add_module` の節)
+- JUCE に依存する共有コードで UI 以外のもの(パラメータの定義の補助、プリセット管理など)が出てきたら、`libs/skp_core` を JUCE モジュールとして足す。今は置くものが無いので作っていない
+
+## 名前
+
+- 共有コードの名前空間は `skp::dsp` / `skp::ui`
+- CMake のターゲットは `skp::dsp` / `skp::skp_ui`(JUCE モジュールは、フォルダ名と ID を同じにする決まりがある)
+- プラグインのフォルダ名は小文字とハイフン(`tape-delay`)、ターゲット名とクラス名の接頭辞は PascalCase(`TapeDelay`)
+
+## UI の方針
+
+JUCE の標準の UI(`juce::Component` に自分で描画する)を基本にする。共有の見た目は `skp::ui::LookAndFeel` に集める。
+
+JUCE の UI は、部品の見た目が決まっているわけではなく、すべて自分で描ける:
+
+- `Graphics` でパス・グラデーション・画像・文字を描く。`LookAndFeel` を差し替えると、スライダーやボタンなど標準部品の描画をまるごと置き換えられる
+- SVG や画像を素材として読み込める(`juce_add_binary_data` でバイナリに埋め込む)
+- 手間がかかるのは、CSS で 1 行で済むような表現(ぼかし・影・複雑なレイアウト・文字組み)と、表示を見ながらの調整(ホットリロードが無く、ビルドし直す)
+
+ネイティブの UI で足りないプラグインが出てきたら、そのプラグインだけ WebView の UI(JUCE の `WebBrowserComponent`。UI を HTML / TypeScript で書く)にできる。`cmake/SkPlugin.cmake` は今 `JUCE_WEB_BROWSER=0` を全プラグインに付けているので、そのときにプラグインごとに選べるようにする。Node のビルドが加わるので、必要になるまで入れない。
+
+## 依存
+
+JUCE と Catch2 は `cmake/Dependencies.cmake` で版を固定し、configure のときに `FetchContent` で取ってくる。置き場は、メインの checkout の `.deps/`。worktree からビルドしても同じ場所を使うので、worktree ごとに clone し直さない。
+
+依存の版を上げるときは、configure が共有の `.deps/` を新しい版に切り替える。ほかの worktree でビルドが動いていないときに行う。

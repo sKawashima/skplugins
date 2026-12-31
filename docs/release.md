@@ -1,0 +1,36 @@
+# リリース
+
+master にマージするたびに、`.github/workflows/release.yml` が全プラグインをビルドして GitHub Releases で公開する。手で実行することもできる(Actions の画面から `release` を実行。master だけ)。
+
+## 決めたこと(2026-12-31)
+
+- **リリースは 1 回のマージにつき 1 つ。** その中に、プラグインごと・OS ごとの zip を並べる。変更の無いプラグインも毎回ビルドし直す
+- **版番号は全プラグイン共通。** `version.txt` の major.minor に、ワークフローの実行番号を patch として付ける(例: `0.1.42`、タグは `v0.1.42`)。リポジトリには書き戻さない。minor 以上を上げたいときだけ `version.txt` を手で変える
+- **配布するのは VST3 と AU。** Standalone 版は入れない(UI の確認用のため)
+- **ひな形(`plugins/_template`)は配布しない。** 配布するプラグインが 1 つも無いときは、リリースを作らずに終わる
+- **macOS は universal binary**(Apple Silicon と Intel の両方で動く。`release` preset の `CMAKE_OSX_ARCHITECTURES`)
+- **Apple の署名と notarization はしていない。** 利用者は、プラグインを置いたあとに隔離属性を外す(手順はリリースの説明文に入る)。署名の対応は #2
+
+## 流れ
+
+1. `create-release` — 配布するプラグインを数え、版番号を決めて、下書きのリリースを作る
+2. `build`(macOS / Windows) — `cmake --preset release -DSKP_VERSION=<版番号>` でビルドし、`scripts/package.sh` で zip にして、下書きのリリースに上げる
+3. `publish` — OS ごとの zip の数がプラグインの数と合っていることを確かめてから、公開する。合わなければ下書きのまま残る
+
+## zip
+
+名前は `<プラグインのフォルダ名>-<版番号>-<macos か windows>.zip`。
+
+| OS | 中身 | 利用者が置く場所 |
+| --- | --- | --- |
+| macOS | `<表示名>.vst3` | `~/Library/Audio/Plug-Ins/VST3` |
+| macOS | `<表示名>.component` | `~/Library/Audio/Plug-Ins/Components` |
+| Windows | `<表示名>.vst3` | `C:\Program Files\Common Files\VST3` |
+
+## 手元で試す
+
+```bash
+cmake --preset release -DSKP_VERSION=0.1.0
+cmake --build --preset release
+bash scripts/package.sh 0.1.0 macos dist
+```
