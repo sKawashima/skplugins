@@ -1,0 +1,155 @@
+# master にマージするたびに、macOS・Windows 向けに全プラグインをビルドして GitHub Releases で公開する (#1)
+#
+# リリースは 1 回のマージにつき 1 つ。その中に、プラグインごと・OS ごとの zip を並べる (scripts/package.sh)。
+# 版番号は全プラグイン共通で、version.txt の major.minor に、このワークフローの実行番号を patch として付ける (例: 0.1.42)。
+# リポジトリには書き戻さない。minor 以上を上げたいときだけ version.txt を手で変える。
+#
+# OS ごとのビルドが同じリリースを同時に作り合わないよう、先に下書きのリリースを 1 つ作り、
+# 各ビルドはそこに zip を上げ、全部そろってから公開する。
+#
+# Apple の署名と notarization はしていない (#2)。
+name: release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# 実行どうしは待たせない。concurrency で並べると、待っている実行が新しい実行に置き換えられて取り消され、
+# その版のリリースが作られなくなる (GitHub の既定の動き)。版番号は実行ごとに違うので、同時に走っても衝突しない
+
+jobs:
+  create-release:
+    # 手で実行するときに別のブランチを選んでも、master に無いコードを公開しない
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      plugins: ${{ steps.plugins.outputs.count }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # ひな形 (plugins/_template) は配布しない。配布するプラグインが無ければ、リリースを作らずに終わる
+      - id: plugins
+        run: |
+          count=0
+          for list in plugins/*/CMakeLists.txt; do
+            [ -e "$list" ] || continue
+            [ "$(basename "$(dirname "$list")")" = "_template" ] && continue
+            count=$((count + 1))
+          done
+          echo "配布するプラグイン: ${count} 個"
+          echo "count=${count}" >> "$GITHUB_OUTPUT"
+
+      - id: version
+        if: steps.plugins.outputs.count != '0'
+        run: |
+          major_minor=$(head -n 1 version.txt)
+          [[ $major_minor =~ ^[0-9]+\.[0-9]+$ ]] || { echo "version.txt が major.minor の形ではありません: ${major_minor}" >&2; exit 1; }
+          version="${major_minor}.${GITHUB_RUN_NUMBER}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+
+      - if: steps.plugins.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          existing=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+            --jq ".[] | select(.tag_name == \"${TAG}\") | \"\\(.draft) \\(.target_commitish)\"")
+          if [ -n "$existing" ]; then
+            read -r draft target <<<"$existing"
+            # 失敗したジョブだけをやり直したときは、この実行が作った下書きをそのまま使う。
+            # 同じタグの別のリリース (公開済み・別のコミット) には上げない。上書きしてしまうため
+            if [ "$draft" != true ] || [ "$target" != "$GITHUB_SHA" ]; then
+              echo "${TAG} のリリースがすでにあります (draft=${draft}, target=${target})。版番号が重なっています" >&2
+              exit 1
+            fi
+            exit 0
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "skplugins ${TAG}" \
+            --notes "${GITHUB_SHA} からのビルド。プラグインごと・OS ごとの zip に、VST3 (macOS は AU も) が入っています。
+
+          置く場所:
+          - macOS: VST3 は ~/Library/Audio/Plug-Ins/VST3、AU (.component) は ~/Library/Audio/Plug-Ins/Components
+          - Windows: C:\\Program Files\\Common Files\\VST3
+
+          macOS では Apple の署名をしていないので、置いたあとにターミナルで隔離属性を外してください:
+          xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/<プラグイン名>.vst3 ~/Library/Audio/Plug-Ins/Components/<プラグイン名>.component"
+
+  build:
+    needs: create-release
+    if: needs.create-release.outputs.plugins != '0'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            os: macos
+          - runner: windows-latest
+            os: windows
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        env:
+          VERSION: ${{ needs.create-release.outputs.version }}
+        run: cmake --preset release "-DSKP_VERSION=${VERSION}"
+
+      - name: Build
+        run: cmake --build --preset release --parallel 4
+
+      - name: Package
+        env:
+          VERSION: ${{ needs.create-release.outputs.version }}
+        run: bash scripts/package.sh "$VERSION" "${{ matrix.os }}" dist
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        # やり直しのときは、前に上げた同じ名前の zip を置き換える
+        run: gh release upload "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+
+  publish:
+    needs: [create-release, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # zip の抜けた OS やプラグインがあるまま公開しない
+      - name: Check assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+          PLUGINS: ${{ needs.create-release.outputs.plugins }}
+        run: |
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          echo "$assets"
+          for os in macos windows; do
+            n=$(grep -c -- "-${os}\.zip$" <<<"$assets" || true)
+            if [ "$n" != "$PLUGINS" ]; then
+              echo "${os} の zip が ${n} 個です (期待は ${PLUGINS} 個)" >&2
+              exit 1
+            fi
+          done
+
+      # 「最新」は作った日時と版番号で GitHub に決めさせる (make_latest: legacy)。
+      # 続けてマージして古い版のほうが後に公開されても、古い版が最新にならない
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          id=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${TAG}\") | .id")
+          [ -n "$id" ] || { echo "${TAG} のリリースが見つかりません" >&2; exit 1; }
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" -F draft=false -f make_latest=legacy

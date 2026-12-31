@@ -1,0 +1,17 @@
+version: 2
+
+# JUCE と Catch2 は cmake/Dependencies.cmake で版を固定していて、Dependabot の対象外。手で上げる
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
