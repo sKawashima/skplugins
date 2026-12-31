@@ -44,10 +44,83 @@ void BeatGifProcessor::processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer
     if (!position.hasValue())
         return;
 
+    // 再生位置とテンポは、渡されなかったら前の値のままにする。拍子と小節の位置は、渡されたかどうかも渡す
+    auto t = lastTransport;
     if (const auto ppq = position->getPpqPosition())
-        ppqPosition.store (*ppq, std::memory_order_relaxed);
+        t.ppq = *ppq;
     if (const auto tempo = position->getBpm(); tempo.hasValue() && *tempo > 0.0)
-        bpm.store (*tempo, std::memory_order_relaxed);
+        t.bpm = *tempo;
+
+    const auto signature = position->getTimeSignature();
+    t.hasTimeSignature = signature.hasValue();
+    if (signature.hasValue())
+    {
+        t.numerator = signature->numerator;
+        t.denominator = signature->denominator;
+    }
+
+    const auto lastBarStart = position->getPpqPositionOfLastBarStart();
+    t.hasLastBarStart = lastBarStart.hasValue();
+    if (lastBarStart.hasValue())
+        t.lastBarStart = *lastBarStart;
+
+    const auto barCount = position->getBarCount();
+    t.hasBarCount = barCount.hasValue();
+    if (barCount.hasValue())
+        t.barCount = *barCount;
+
+    lastTransport = t;
+    publishTransport (t);
+}
+
+namespace
+{
+constexpr int flagTimeSignature = 1, flagLastBarStart = 2, flagBarCount = 4;
+}
+
+void BeatGifProcessor::publishTransport (const Transport& t) noexcept
+{
+    const auto seq = transportSeq.load (std::memory_order_relaxed);
+    transportSeq.store (seq + 1, std::memory_order_relaxed);
+    std::atomic_thread_fence (std::memory_order_release);
+
+    tPpq.store (t.ppq, std::memory_order_relaxed);
+    tBpm.store (t.bpm, std::memory_order_relaxed);
+    tLastBarStart.store (t.lastBarStart, std::memory_order_relaxed);
+    tNumerator.store (t.numerator, std::memory_order_relaxed);
+    tDenominator.store (t.denominator, std::memory_order_relaxed);
+    tBarCount.store (t.barCount, std::memory_order_relaxed);
+    tFlags.store ((t.hasTimeSignature ? flagTimeSignature : 0) | (t.hasLastBarStart ? flagLastBarStart : 0) |
+                      (t.hasBarCount ? flagBarCount : 0),
+                  std::memory_order_relaxed);
+
+    transportSeq.store (seq + 2, std::memory_order_release);
+}
+
+BeatGifProcessor::Transport BeatGifProcessor::getTransport() const
+{
+    Transport t;
+    for (;;)
+    {
+        const auto before = transportSeq.load (std::memory_order_acquire);
+        if ((before & 1u) != 0)
+            continue;
+
+        t.ppq = tPpq.load (std::memory_order_relaxed);
+        t.bpm = tBpm.load (std::memory_order_relaxed);
+        t.lastBarStart = tLastBarStart.load (std::memory_order_relaxed);
+        t.numerator = tNumerator.load (std::memory_order_relaxed);
+        t.denominator = tDenominator.load (std::memory_order_relaxed);
+        t.barCount = tBarCount.load (std::memory_order_relaxed);
+        const auto flags = tFlags.load (std::memory_order_relaxed);
+        t.hasTimeSignature = (flags & flagTimeSignature) != 0;
+        t.hasLastBarStart = (flags & flagLastBarStart) != 0;
+        t.hasBarCount = (flags & flagBarCount) != 0;
+
+        std::atomic_thread_fence (std::memory_order_acquire);
+        if (transportSeq.load (std::memory_order_relaxed) == before)
+            return t;
+    }
 }
 
 juce::AudioProcessorEditor* BeatGifProcessor::createEditor()
@@ -67,7 +140,13 @@ void BeatGifProcessor::setGifPath (const juce::String& path)
         const juce::ScopedLock lock (stateLock);
         gifPath = path;
     }
+    notifyStateChanged();
     sendChangeMessage();
+}
+
+void BeatGifProcessor::notifyStateChanged()
+{
+    updateHostDisplay (ChangeDetails{}.withNonParameterStateChanged (true));
 }
 
 rainbow::Mode BeatGifProcessor::getBackgroundMode() const
@@ -78,8 +157,13 @@ rainbow::Mode BeatGifProcessor::getBackgroundMode() const
 
 void BeatGifProcessor::setBackgroundMode (rainbow::Mode mode)
 {
-    const juce::ScopedLock lock (stateLock);
-    backgroundMode = mode;
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (backgroundMode == mode)
+            return;
+        backgroundMode = mode;
+    }
+    notifyStateChanged();
 }
 
 juce::Rectangle<int> BeatGifProcessor::getEditorSize() const
@@ -90,9 +174,16 @@ juce::Rectangle<int> BeatGifProcessor::getEditorSize() const
 
 void BeatGifProcessor::setEditorSize (int width, int height)
 {
-    const juce::ScopedLock lock (stateLock);
-    editorWidth = clampEditorSize (width);
-    editorHeight = clampEditorSize (height);
+    {
+        const juce::ScopedLock lock (stateLock);
+        const auto w = clampEditorSize (width);
+        const auto h = clampEditorSize (height);
+        if (editorWidth == w && editorHeight == h)
+            return;
+        editorWidth = w;
+        editorHeight = h;
+    }
+    notifyStateChanged();
 }
 
 void BeatGifProcessor::getStateInformation (juce::MemoryBlock& destData)

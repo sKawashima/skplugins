@@ -85,13 +85,14 @@ Palette readPalette (Reader& in, int entries)
 
 // LZW で圧縮された色番号の列を展開する。out には pixelCount 個まで書く。
 // 壊れたデータに当たったら、そこまでで止める (読めた分は残す)
-void decodeLzw (const std::vector<std::uint8_t>& data, int minCodeSize, std::size_t pixelCount,
-                std::vector<std::uint8_t>& out)
+// shouldStop が true を返したら false を返す
+bool decodeLzw (const std::vector<std::uint8_t>& data, int minCodeSize, std::size_t pixelCount,
+                std::vector<std::uint8_t>& out, const std::function<bool()>& shouldStop)
 {
     out.assign (pixelCount, 0);
 
     if (minCodeSize < 1 || minCodeSize > 11)
-        return;
+        return true;
 
     constexpr int maxCodes = 4096;
 
@@ -143,11 +144,19 @@ void decodeLzw (const std::vector<std::uint8_t>& data, int minCodeSize, std::siz
         written = end;
     };
 
+    std::size_t codesSinceCheck = 0;
     while (written < pixelCount)
     {
+        if (++codesSinceCheck == 65536)
+        {
+            codesSinceCheck = 0;
+            if (shouldStop && shouldStop())
+                return false;
+        }
+
         const int code = readCode();
         if (code < 0 || code == endCode)
-            return;
+            return true;
 
         if (code == clearCode)
         {
@@ -160,7 +169,7 @@ void decodeLzw (const std::vector<std::uint8_t>& data, int minCodeSize, std::siz
         if (previous < 0)
         {
             if (code >= clearCode)
-                return;
+                return true;
             emit (code);
             previous = code;
             continue;
@@ -168,7 +177,7 @@ void decodeLzw (const std::vector<std::uint8_t>& data, int minCodeSize, std::siz
 
         const bool known = code < clearCode || (code > endCode && code < nextCode);
         if (!known && code != nextCode)
-            return;
+            return true;
 
         if (nextCode < maxCodes)
         {
@@ -184,12 +193,13 @@ void decodeLzw (const std::vector<std::uint8_t>& data, int minCodeSize, std::siz
         }
         else if (!known)
         {
-            return;
+            return true;
         }
 
         emit (code);
         previous = code;
     }
+    return true;
 }
 
 struct GraphicControl
@@ -207,7 +217,8 @@ int delayToMs (int delayCs)
 
 } // namespace
 
-GifDecodeResult decodeGif (const std::uint8_t* data, std::size_t size, std::size_t maxDecodedBytes)
+GifDecodeResult decodeGif (const std::uint8_t* data, std::size_t size, std::size_t maxDecodedBytes,
+                           const std::function<bool()>& shouldStop)
 {
     GifDecodeResult result;
     Reader in (data, size);
@@ -297,7 +308,16 @@ GifDecodeResult decodeGif (const std::uint8_t* data, std::size_t size, std::size
         lzwData.clear();
         in.readSubBlocks (lzwData);
 
-        if ((animation.frames.size() + 1) * frameBytes > maxDecodedBytes)
+        if (shouldStop && shouldStop())
+        {
+            result = {};
+            result.error = GifError::cancelled;
+            return result;
+        }
+
+        // 色番号の領域はフレームの大きさ (画面より大きくできる) で取るので、それも上限に数える
+        const auto pixelCount = static_cast<std::size_t> (frameWidth) * static_cast<std::size_t> (frameHeight);
+        if ((animation.frames.size() + 1) * frameBytes + pixelCount > maxDecodedBytes)
         {
             result = {};
             result.error = GifError::tooLarge;
@@ -319,8 +339,12 @@ GifDecodeResult decodeGif (const std::uint8_t* data, std::size_t size, std::size
         if (control.disposal == 3)
             saved = canvas;
 
-        const auto pixelCount = static_cast<std::size_t> (frameWidth) * static_cast<std::size_t> (frameHeight);
-        decodeLzw (lzwData, minCodeSize, pixelCount, indices);
+        if (!decodeLzw (lzwData, minCodeSize, pixelCount, indices, shouldStop))
+        {
+            result = {};
+            result.error = GifError::cancelled;
+            return result;
+        }
 
         // 画面からはみ出す部分は描かない
         const int right = std::min (width, left + frameWidth);

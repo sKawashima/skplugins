@@ -34,9 +34,20 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    // 最後に受け取った再生位置 (4 分音符を 1 とする拍) とテンポ。オーディオスレッドが書き、エディターが読む
-    double getPpqPosition() const { return ppqPosition.load (std::memory_order_relaxed); }
-    double getBpm() const { return bpm.load (std::memory_order_relaxed); }
+    // オーディオスレッドが最後に受け取った再生位置・テンポ・拍子。エディターが読む
+    struct Transport
+    {
+        double ppq = 0.0;   // 4 分音符を 1 とする拍
+        double bpm = 120.0; // DAW がテンポを渡さない間 (Standalone など) に使う値
+        bool hasTimeSignature = false;
+        int numerator = 4;
+        int denominator = 4;
+        bool hasLastBarStart = false;
+        double lastBarStart = 0.0;
+        bool hasBarCount = false;
+        std::int64_t barCount = 0;
+    };
+    Transport getTransport() const;
 
     juce::String getGifPath() const;
     // パスを変え、ChangeBroadcaster でエディターに知らせる
@@ -53,9 +64,17 @@ public:
     static constexpr int maxEditorSize = 2000;
 
 private:
-    std::atomic<double> ppqPosition{0.0};
-    // DAW がテンポを渡さない間 (Standalone など) に使う値
-    std::atomic<double> bpm{120.0};
+    // Transport の値を、ロックせずに一組そろえて渡す (seqlock)。書くのはオーディオスレッドだけ。
+    // seq が奇数の間は書いている途中なので、読む側は読み直す
+    void publishTransport (const Transport&) noexcept;
+    std::atomic<std::uint32_t> transportSeq{0};
+    std::atomic<double> tPpq{0.0}, tBpm{120.0}, tLastBarStart{0.0};
+    std::atomic<int> tNumerator{4}, tDenominator{4}, tFlags{0};
+    std::atomic<std::int64_t> tBarCount{0};
+    Transport lastTransport; // オーディオスレッドだけが触る
+
+    // ホストに、パラメータ以外の状態が変わったことを知らせる (保存していない変更として扱わせる)
+    void notifyStateChanged();
 
     // setStateInformation はメッセージスレッド以外から呼ばれることがあるので、ロックで守る
     // (オーディオスレッドは触らない)

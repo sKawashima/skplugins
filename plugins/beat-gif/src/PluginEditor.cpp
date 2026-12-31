@@ -30,22 +30,6 @@ juce::Path makeImageIcon()
     return p;
 }
 
-juce::Image toImage (int width, int height, const std::vector<std::uint8_t>& rgba)
-{
-    juce::Image image (juce::Image::ARGB, width, height, false);
-    const juce::Image::BitmapData bitmap (image, juce::Image::BitmapData::writeOnly);
-    for (int y = 0; y < height; ++y)
-    {
-        const auto* src = rgba.data() + static_cast<std::size_t> (y) * static_cast<std::size_t> (width) * 4;
-        for (int x = 0; x < width; ++x, src += 4)
-        {
-            auto* pixel = reinterpret_cast<juce::PixelARGB*> (bitmap.getPixelPointer (x, y));
-            pixel->setARGB (src[3], src[0], src[1], src[2]);
-            pixel->premultiply();
-        }
-    }
-    return image;
-}
 } // namespace
 
 BeatGifEditor::BeatGifEditor (BeatGifProcessor& p) : AudioProcessorEditor (p), gifProcessor (p)
@@ -64,6 +48,7 @@ BeatGifEditor::BeatGifEditor (BeatGifProcessor& p) : AudioProcessorEditor (p), g
     gifProcessor.addChangeListener (this);
 
     setSize (savedSize.getWidth(), savedSize.getHeight());
+    constructed = true;
     loadPathFromProcessor();
 }
 
@@ -161,7 +146,9 @@ void BeatGifEditor::paintEmptyState (juce::Graphics& g)
 
 void BeatGifEditor::resized()
 {
-    gifProcessor.setEditorSize (getWidth(), getHeight());
+    // 作っている途中の大きさ (setResizeLimits が収め直した仮の大きさ) は保存しない
+    if (constructed)
+        gifProcessor.setEditorSize (getWidth(), getHeight());
     // setResizeLimits が、つまみを作る前に resized() を呼ぶ
     if (corner != nullptr)
         corner->setBounds (getWidth() - cornerSize, getHeight() - cornerSize, cornerSize, cornerSize);
@@ -176,11 +163,25 @@ void BeatGifEditor::onVBlank()
     if (frames.empty())
         return;
 
-    const auto loopBeats = beatgif::chooseLoopBeats (schedule.totalSeconds(), gifProcessor.getBpm());
-    const auto ppq = gifProcessor.getPpqPosition();
-    const auto frame = schedule.frameAt (beatgif::loopPhase (ppq, loopBeats));
+    const auto transport = gifProcessor.getTransport();
+    const auto meter = transport.hasTimeSignature
+                           ? beatgif::sanitizeMeter ({transport.numerator, transport.denominator})
+                           : beatgif::Meter{};
+    // 小節の位置が無いときは、拍子が曲の先頭から変わらないものとして数える (拍子も無ければ 4/4。Issue #7)
+    auto position = beatgif::barPositionFromSongStart (transport.ppq, meter);
+    if (transport.hasTimeSignature && transport.hasLastBarStart)
+    {
+        position.lastBarStart = transport.lastBarStart;
+        position.barIndex =
+            transport.hasBarCount
+                ? transport.barCount
+                : static_cast<std::int64_t> (std::llround (transport.lastBarStart / beatgif::barLength (meter)));
+    }
+
+    const auto loopLength = beatgif::chooseLoopLength (schedule.totalSeconds(), transport.bpm, meter);
+    const auto frame = schedule.frameAt (beatgif::loopPhase (position, meter, loopLength));
     // 虹色の背景は、GIF が 4 周するあいだに 1 周する (Issue #7)
-    const auto phase = beatgif::loopPhase (ppq, loopBeats * rainbowLoopsPerCycle);
+    const auto phase = beatgif::loopPhase (position, meter, loopLength * rainbowLoopsPerCycle);
     // 虹色の背景は止まっていなければ毎回描き直す。Off のときはフレームが変わったときだけ
     const bool backgroundMoves =
         gifProcessor.getBackgroundMode() != rainbow::Mode::off && !juce::exactlyEqual (phase, backgroundPhase);
@@ -235,7 +236,8 @@ void BeatGifEditor::filesDropped (const juce::StringArray& files, int, int)
         return;
 
     gifProcessor.setGifPath (path);
-    loadPathFromProcessor();
+    // 同じファイルを落とし直したときも読み直す (置き直した・書き換えたファイルを拾うため)
+    loadPathFromProcessor (true);
 }
 
 void BeatGifEditor::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -247,10 +249,10 @@ void BeatGifEditor::changeListenerCallback (juce::ChangeBroadcaster*)
     loadPathFromProcessor();
 }
 
-void BeatGifEditor::loadPathFromProcessor()
+void BeatGifEditor::loadPathFromProcessor (bool force)
 {
     const auto path = gifProcessor.getGifPath();
-    if (path == loadedPath)
+    if (path == loadedPath && !force)
         return;
 
     loadedPath = path;
@@ -279,18 +281,9 @@ void BeatGifEditor::handleLoaded (GifLoader::Result&& result)
     switch (result.status)
     {
     case GifLoader::Status::loaded:
-    {
-        auto& animation = result.animation;
-        frames.reserve (animation.frames.size());
-        for (auto& rgba : animation.frames)
-        {
-            frames.push_back (toImage (animation.width, animation.height, rgba));
-            // 展開済みの画素は Image に移したら要らない。全フレーム分を二重に持たないよう、順に捨てる
-            std::vector<std::uint8_t>().swap (rgba);
-        }
-        schedule = beatgif::FrameSchedule (animation.delaysMs);
+        frames = std::move (result.frames);
+        schedule = beatgif::FrameSchedule (result.delaysMs);
         break;
-    }
     case GifLoader::Status::notFound:
         statusMessage = fileName + " not found";
         break;

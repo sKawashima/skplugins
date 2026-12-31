@@ -3,30 +3,84 @@
 // DAW の再生位置 (拍) から、GIF の何フレーム目を出すかを決める。JUCE に依存しない
 
 #include <algorithm>
-#include <array>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace beatgif
 {
 
-// GIF の 1 周に割り当てる拍数の候補 (Issue #7)
-inline constexpr std::array<int, 5> loopBeatChoices{1, 2, 4, 8, 16};
+// 長さはすべて 4 分音符を 1 とする単位 (DAW の ppq と同じ) で表す
 
-// GIF の元の再生時間 (秒) が、今の BPM で何拍に当たるかを求め、候補のうち最も近いものを返す。
-// 近さは比 (対数) で測る。3 拍は 2 拍と 4 拍のちょうど間ではなく、4 拍に近い (log2 で 1.58)
-inline int chooseLoopBeats (double totalSeconds, double bpm)
+// 拍子。DAW が渡さないときは 4/4 として扱う (Issue #7)
+struct Meter
 {
-    const double beats = totalSeconds * bpm / 60.0;
-    if (!(beats > 0.0) || !std::isfinite (beats))
-        return loopBeatChoices.front();
+    int numerator = 4;
+    int denominator = 4;
+};
 
-    const double target = std::log2 (beats);
-    int best = loopBeatChoices.front();
-    double bestDistance = std::abs (target - std::log2 (static_cast<double> (best)));
-    for (const int choice : loopBeatChoices)
+// 分母が 2 のべき乗でない・範囲外の拍子は 4/4 に戻す
+inline Meter sanitizeMeter (Meter meter)
+{
+    const bool denominatorOk =
+        meter.denominator >= 1 && meter.denominator <= 64 && (meter.denominator & (meter.denominator - 1)) == 0;
+    if (!denominatorOk || meter.numerator < 1 || meter.numerator > 64)
+        return {};
+    return meter;
+}
+
+// 1 小節の長さ
+inline double barLength (Meter meter)
+{
+    return meter.numerator * 4.0 / meter.denominator;
+}
+
+// 1 拍の長さ。6/8・9/8・12/8 などの複合拍子は付点 4 分を 1 拍とする
+inline double beatLength (Meter meter)
+{
+    if (meter.denominator == 8 && meter.numerator >= 6 && meter.numerator % 3 == 0)
+        return 1.5;
+    return 4.0 / meter.denominator;
+}
+
+// GIF の 1 周の長さの候補: 1 拍・半小節 (小節が偶数拍のときだけ)・1/2/4 小節。短い順で重なりは無い。
+// 4/4 は 1/2/4/8/16 拍、3/4 は 1/3/6/12 拍になる (Issue #7)
+inline std::vector<double> loopLengthChoices (Meter meter)
+{
+    const double bar = barLength (meter);
+    const double beat = beatLength (meter);
+    const auto beatsPerBar = static_cast<long> (std::lround (bar / beat));
+
+    std::vector<double> choices;
+    const auto add = [&choices] (double length)
     {
-        const double distance = std::abs (target - std::log2 (static_cast<double> (choice)));
+        if (choices.empty() || length > choices.back() + 1.0e-9)
+            choices.push_back (length);
+    };
+    add (std::min (beat, bar));
+    if (beatsPerBar % 2 == 0)
+        add (bar / 2.0);
+    add (bar);
+    add (bar * 2.0);
+    add (bar * 4.0);
+    return choices;
+}
+
+// GIF の元の再生時間 (秒) が今の BPM で何拍分かを求め、候補のうち最も近い長さを返す。
+// 近さは比 (対数) で測る。3 拍は 2 拍と 4 拍のちょうど間ではなく、4 拍に近い (log2 で 1.58)
+inline double chooseLoopLength (double totalSeconds, double bpm, Meter meter)
+{
+    const auto choices = loopLengthChoices (meter);
+    const double length = totalSeconds * bpm / 60.0;
+    if (!(length > 0.0) || !std::isfinite (length))
+        return choices.front();
+
+    const double target = std::log2 (length);
+    double best = choices.front();
+    double bestDistance = std::abs (target - std::log2 (best));
+    for (const double choice : choices)
+    {
+        const double distance = std::abs (target - std::log2 (choice));
         if (distance < bestDistance)
         {
             best = choice;
@@ -36,15 +90,40 @@ inline int chooseLoopBeats (double totalSeconds, double bpm)
     return best;
 }
 
-// 再生位置 ppq (4 分音符を 1 とする拍) が、loopBeats 拍の 1 周のどこにいるか (0 以上 1 未満)。
-// ppq 0 で 1 周の頭。4/4 拍子なら、2 のべき乗の拍数の 1 周は小節の頭からはじまる
-inline double loopPhase (double ppq, int loopBeats)
+// 再生位置を、小節の頭と小節の番号で表したもの
+struct BarPosition
 {
-    if (loopBeats <= 0 || !std::isfinite (ppq))
+    double ppq = 0.0;          // 今の位置
+    double lastBarStart = 0.0; // 今いる小節の頭の位置
+    std::int64_t barIndex = 0; // 曲の先頭から数えた小節の番号 (0 から)
+};
+
+// DAW が小節の位置を渡さないとき: 拍子が曲の先頭から変わらないものとして数える
+inline BarPosition barPositionFromSongStart (double ppq, Meter meter)
+{
+    const double bar = barLength (meter);
+    const double index = std::floor (ppq / bar);
+    return {ppq, index * bar, static_cast<std::int64_t> (index)};
+}
+
+// 長さ loopLength の 1 周のどこにいるか (0 以上 1 未満)。1 周の頭は必ず小節の頭に来る。
+// 小節より短い 1 周は小節の頭からかぞえ、小節より長い 1 周は小節の番号で揃える
+inline double loopPhase (const BarPosition& position, Meter meter, double loopLength)
+{
+    if (!(loopLength > 0.0) || !std::isfinite (position.ppq) || !std::isfinite (position.lastBarStart))
         return 0.0;
-    double phase = std::fmod (ppq, static_cast<double> (loopBeats)) / static_cast<double> (loopBeats);
-    if (phase < 0.0)
-        phase += 1.0;
+
+    const auto wrap = [loopLength] (double value)
+    {
+        double r = std::fmod (value, loopLength);
+        if (r < 0.0)
+            r += loopLength;
+        return r;
+    };
+
+    const double inBar = std::max (0.0, position.ppq - position.lastBarStart);
+    const double barsPart = wrap (static_cast<double> (position.barIndex) * barLength (meter));
+    const double phase = wrap (barsPart + inBar) / loopLength;
     return phase >= 1.0 ? 0.0 : phase;
 }
 

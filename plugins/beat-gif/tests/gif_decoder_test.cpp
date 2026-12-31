@@ -299,9 +299,9 @@ TEST_CASE ("展開後の合計が上限を超えたら tooLarge を返す")
 {
     const std::vector<int> px (4, 1);
     const auto gif = makeGif (2, 2, {{0, 0, 2, 2, px}, {0, 0, 2, 2, px}, {0, 0, 2, 2, px}});
-    // 1 フレーム 2 × 2 × 4 = 16 バイト
-    CHECK (decode (gif, 48).error == GifError::none);
-    CHECK (decode (gif, 47).error == GifError::tooLarge);
+    // 1 フレーム 2 × 2 × 4 = 16 バイト。3 フレーム目を展開するときは、色番号の 4 バイトも数える
+    CHECK (decode (gif, 52).error == GifError::none);
+    CHECK (decode (gif, 51).error == GifError::tooLarge);
     CHECK (decode (gif, 15).error == GifError::tooLarge);
 }
 
@@ -328,4 +328,23 @@ TEST_CASE ("途中で切れた GIF は、読めたフレームまでを返す")
     REQUIRE (result.error == GifError::none);
     CHECK (result.animation.frames.size() >= 1);
     CHECK (pixel (result.animation, 0, 0, 0) == green);
+}
+
+TEST_CASE ("画面より大きなフレームは、その大きさも上限に数える (小さなファイルで巨大な領域を取らせない)")
+{
+    // 画面は 1 × 1 だが、フレームの見出しは 60000 × 60000 (色番号だけで 3.6 GB)
+    TestFrame huge{0, 0, 60000, 60000, {1}};
+    const auto gif = makeGif (1, 1, {huge});
+    CHECK (decode (gif).error == GifError::tooLarge);
+}
+
+TEST_CASE ("shouldStop が true を返したら cancelled で抜ける")
+{
+    const std::vector<int> px (4, 1);
+    const auto gif = makeGif (2, 2, {{0, 0, 2, 2, px}, {0, 0, 2, 2, px}});
+    int calls = 0;
+    const auto result =
+        decodeGif (gif.data(), gif.size(), beatgif::defaultMaxDecodedBytes, [&calls] { return ++calls >= 2; });
+    CHECK (result.error == GifError::cancelled);
+    CHECK (result.animation.frames.empty());
 }

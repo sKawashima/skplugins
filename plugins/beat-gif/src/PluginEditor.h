@@ -27,7 +27,7 @@ public:
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void onVBlank();
-    void loadPathFromProcessor();
+    void loadPathFromProcessor (bool force = false);
     void handleLoaded (GifLoader::Result&& result);
     void paintEmptyState (juce::Graphics&);
 
@@ -39,6 +39,7 @@ private:
     juce::String loadedPath;    // 最後に読み込みを頼んだパス
     juce::String statusMessage; // 初期画面の「Drop GIF」の下に添える文 (not found など)
     bool dragging = false;
+    bool constructed = false;
 
     std::vector<juce::Image> frames;
     beatgif::FrameSchedule schedule;
