@@ -105,10 +105,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # Windows は CI (ci.yml) と同じく Ninja でビルドする。コンパイル結果や依存のソースのキャッシュは使わない。
+      # 配布物は、キャッシュを通さず毎回ソースから作る (#5)
+      - name: Set up MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+
       - name: Configure
         env:
           VERSION: ${{ needs.create-release.outputs.version }}
-        run: cmake --preset release "-DSKP_VERSION=${VERSION}"
+        run: |
+          args=("-DSKP_VERSION=${VERSION}")
+          [ "$RUNNER_OS" = Windows ] && args+=(-G Ninja)
+          cmake --preset release "${args[@]}"
 
       - name: Build
         run: cmake --build --preset release --parallel 4

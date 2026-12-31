@@ -21,14 +21,57 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # キャッシュ (依存のソース・コンパイル結果) は master への push のときだけ保存し、PR の実行は読むだけにする (#5)。
+      # PR の実行は master のキャッシュを読める (GitHub の仕様)。PR ごとに保存すると、リポジトリあたりの容量の上限を
+      # PR のキャッシュが使い、master のキャッシュが追い出されやすくなる
+
+      # 依存 (JUCE・Catch2) のソース。版は cmake/Dependencies.cmake で決まるので、そのファイルをキーにする。
+      # 置き場は cmake/Dependencies.cmake の既定 (メインの checkout の .deps/)
+      - name: Restore dependency sources
+        id: deps
+        uses: actions/cache/restore@v6
+        with:
+          path: .deps
+          key: deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+
+      # コンパイル結果のキャッシュ。Windows で安定して使えるのは sccache のほう (ccache-action の README)
+      - name: Set up sccache
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+        with:
+          variant: sccache
+          key: check-${{ matrix.os }}
+          save: ${{ github.event_name == 'push' }}
+
+      # Windows は Ninja でビルドする (Visual Studio のジェネレーターはファイル単位の並列が効きにくく、
+      # コンパイラーの前に sccache を挟む CMAKE_<LANG>_COMPILER_LAUNCHER も使えない)。Ninja から cl.exe を呼ぶには、
+      # Developer Command Prompt と同じ環境変数が要る
+      - name: Set up MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Configure
-        run: cmake --preset check
+        run: |
+          args=(-DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
+          [ "$RUNNER_OS" = Windows ] && args+=(-G Ninja)
+          cmake --preset check "${args[@]}"
 
       - name: Build
         run: cmake --build --preset check --parallel 4
 
       - name: Test
         run: ctest --preset check
+
+      - name: Save dependency sources
+        if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .deps
+          key: ${{ steps.deps.outputs.cache-primary-key }}
