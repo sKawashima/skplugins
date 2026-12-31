@@ -17,6 +17,7 @@ skplugins/
 │   ├── _template/          ひな形 (ゲインだけのエフェクト)。毎回ビルドされる
 │   └── <プラグイン>/
 │       ├── CMakeLists.txt  skp_add_plugin() を呼ぶだけ
+│       ├── assets/         ロゴの SVG などの素材 (決め方は CLAUDE.md の「進め方」)
 │       └── src/            PluginProcessor / PluginEditor
 ├── scripts/                check.sh / new-plugin.sh / package.sh
 ├── docs/
