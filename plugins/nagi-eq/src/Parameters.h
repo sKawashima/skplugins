@@ -111,6 +111,15 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         // "nan" なども読めてしまうので、有限でない値は 1 kHz にする
         return std::isfinite (v) ? v : 1000.0f;
     };
+    // JUCE の既定の文字の読み方は "nan" なども数として読むので、有限でない値は fallback にする
+    const auto finiteValue = [] (float fallback)
+    {
+        return [fallback] (const String& text)
+        {
+            const float v = text.getFloatValue();
+            return std::isfinite (v) ? v : fallback;
+        };
+    };
 
     for (int b = 0; b < maxBands; ++b)
     {
@@ -130,12 +139,15 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                 freqValue)));
         group->addChild (std::make_unique<AudioParameterFloat> (
             id (BandParam::gain), name + "Gain", NormalisableRange<float> (minGain, maxGain), 0.0f,
-            AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int)
-                                                                                          { return String (v, 1); })));
-        group->addChild (
-            std::make_unique<AudioParameterFloat> (id (BandParam::q), name + "Q", logRange (minQ, maxQ), d.q,
-                                                   AudioParameterFloatAttributes().withStringFromValueFunction (
-                                                       [] (float v, int) { return String (v, v < 1.0f ? 3 : 2); })));
+            AudioParameterFloatAttributes()
+                .withLabel ("dB")
+                .withStringFromValueFunction ([] (float v, int) { return String (v, 1); })
+                .withValueFromStringFunction (finiteValue (0.0f))));
+        group->addChild (std::make_unique<AudioParameterFloat> (
+            id (BandParam::q), name + "Q", logRange (minQ, maxQ), d.q,
+            AudioParameterFloatAttributes()
+                .withStringFromValueFunction ([] (float v, int) { return String (v, v < 1.0f ? 3 : 2); })
+                .withValueFromStringFunction (finiteValue (defaultBellQ))));
         group->addChild (std::make_unique<AudioParameterChoice> (id (BandParam::slope), name + "Slope", slopeNames,
                                                                  defaultSlopeIndex));
         layout.add (std::move (group));
@@ -144,8 +156,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID{outputGainId, parameterVersion}, "Output Gain",
         NormalisableRange<float> (minOutputGain, maxOutputGain), 0.0f,
-        AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int)
-                                                                                      { return String (v, 1); })));
+        AudioParameterFloatAttributes()
+            .withLabel ("dB")
+            .withStringFromValueFunction ([] (float v, int) { return String (v, 1); })
+            .withValueFromStringFunction (finiteValue (0.0f))));
     return layout;
 }
 

@@ -541,6 +541,7 @@ void EqGraph::mouseDown (const juce::MouseEvent& e)
         dragOffset = nodePosition (n) - e.position;
         dragStartPosition = e.position;
         dragStartGain = processor.bandParams[static_cast<size_t> (n)].gain->load();
+        dragGainEdited = false;
         beginGesture (n, BandParam::freq);
         beginGesture (n, BandParam::gain);
     }
@@ -558,9 +559,10 @@ void EqGraph::mouseDrag (const juce::MouseEvent& e)
         const auto type = processor.bandParams[static_cast<size_t> (selected)].settings().type;
         if (!e.mods.isShiftDown())
             setValue (selected, BandParam::freq, static_cast<float> (xToFreq (p.x)));
-        // ゲインは、つかんだときの値に縦に動かした分を足す。縦に動かしていなければ書き換えない
+        // ゲインは、つかんだときの値に縦に動かした分を足す。一度も縦に動かしていなければ書き換えない
         const float dy = e.position.y - dragStartPosition.y;
-        if (!isPass (type) && !juce::exactlyEqual (dy, 0.0f))
+        dragGainEdited = dragGainEdited || !juce::exactlyEqual (dy, 0.0f);
+        if (!isPass (type) && dragGainEdited)
         {
             const auto delta = static_cast<float> (yToGain (dragStartPosition.y + dy) - yToGain (dragStartPosition.y));
             setValue (selected, BandParam::gain, juce::jlimit (minGain, maxGain, dragStartGain + delta));

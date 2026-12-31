@@ -95,6 +95,8 @@ private:
     /** 点をつかんだときのマウスの位置とゲイン。表示の範囲の外のゲインを、つかんだだけで端の値に変えないため */
     juce::Point<float> dragStartPosition;
     float dragStartGain = 0.0f;
+    /** このドラッグで一度でも縦に動かしたか。動かしたあとは、元の高さに戻したときもゲインを書く */
+    bool dragGainEdited = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EqGraph)
 };

@@ -15,6 +15,10 @@ Analyzer::Analyzer() = default;
 
 void Analyzer::setDisplayFrequencies (std::vector<float> freqs, double sampleRate)
 {
+    // 高さだけのリサイズなどで点が変わらないときは、平均と最大値を残す
+    if (bands != nullptr && freqs == displayFreqs && juce::exactlyEqual (sampleRate, bandsSampleRate))
+        return;
+    bandsSampleRate = sampleRate;
     displayFreqs = std::move (freqs);
     const auto n = displayFreqs.size();
     smoothedPower.assign (n, 0.0);

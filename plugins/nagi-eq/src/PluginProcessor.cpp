@@ -68,7 +68,8 @@ void NagiEqProcessor::prepareToPlay (double sampleRate, int)
         st.mix = st.active ? 1.0f : 0.0f;
     }
     outputGain.reset (sampleRate, 0.02);
-    outputGain.setCurrentAndTargetValue (skp::dsp::dbToGain (outputGainDb->load()));
+    const float outDb = outputGainDb->load();
+    outputGain.setCurrentAndTargetValue (skp::dsp::dbToGain (std::isfinite (outDb) ? outDb : 0.0f));
 }
 
 bool NagiEqProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -169,7 +170,9 @@ void NagiEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         }
     }
 
-    outputGain.setTargetValue (skp::dsp::dbToGain (outputGainDb->load()));
+    // 有限でない値 (文字入力の "nan" など) では、0 dB にする
+    const float outDb = outputGainDb->load();
+    outputGain.setTargetValue (skp::dsp::dbToGain (std::isfinite (outDb) ? outDb : 0.0f));
     outputGain.applyGain (buffer, numSamples);
 
     postTap.push (buffer.getReadPointer (0), numChannels > 1 ? buffer.getReadPointer (1) : nullptr, numSamples);

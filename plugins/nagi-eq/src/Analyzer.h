@@ -57,6 +57,7 @@ private:
     /** ビンごとのパワー (0 dBFS のサイン波が中心のビンで 1) */
     std::vector<float> binPower = std::vector<float> (fftSize / 2 + 1, 0.0f);
     bool holdPeaks = true;
+    double bandsSampleRate = 0.0;
     std::vector<double> smoothedPower;
     std::vector<float> smoothedDb, peakDb;
     std::uint32_t lastWritten = 0;
