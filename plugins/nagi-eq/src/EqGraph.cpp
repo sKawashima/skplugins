@@ -424,34 +424,54 @@ void EqGraph::paint (juce::Graphics& g)
                     juce::Justification::centred);
     }
 
-    // 選んでいるバンドの数値
+    // 選んでいるバンドの数値。普段は右上に小さく出し、ドラッグしているあいだは操作している点 (または Q の棒)
+    // の近くに出す
     if (selected >= 0 && processor.bandParams[static_cast<size_t> (selected)].isUsed())
     {
         const auto st = processor.bandParams[static_cast<size_t> (selected)].settings();
-        const juce::Rectangle<float> box (area.getRight() - 172.0f * s, area.getY() + 10.0f * s, 162.0f * s, 72.0f * s);
+        const float w = 136.0f * s, h = 42.0f * s, gap = 14.0f * s;
+        juce::Rectangle<float> box;
+        if (drag == Drag::node)
+        {
+            // 点の右上。はみ出すなら左や下に回す
+            const auto p = nodePosition (selected);
+            box = {p.x + gap, p.y - gap - h, w, h};
+            if (box.getRight() > area.getRight() - 4.0f * s)
+                box.setX (p.x - gap - w);
+            if (box.getY() < area.getY() + 4.0f * s)
+                box.setY (p.y + gap);
+        }
+        else if (drag == Drag::qLow || drag == Drag::qHigh)
+        {
+            // Q の棒の上の文字のさらに上
+            const auto bar = qBarBounds();
+            box = {bar.getCentreX() - w * 0.5f, bar.getY() - 26.0f * s - h, w, h};
+        }
+        else
+        {
+            // 右上の「?」の左隣
+            box = {helpIconBounds().getX() - 8.0f * s - w, area.getY() + 10.0f * s, w, h};
+        }
+        box = box.constrainedWithin (area.reduced (4.0f * s));
+
         g.setColour (popup);
-        g.fillRoundedRectangle (box, 8.0f * s);
+        g.fillRoundedRectangle (box, 6.0f * s);
         g.setColour (grid);
-        g.drawRoundedRectangle (box, 8.0f * s, 1.0f);
-        const auto inner = box.reduced (12.0f * s, 9.0f * s);
+        g.drawRoundedRectangle (box, 6.0f * s, 1.0f);
+        const auto inner = box.reduced (10.0f * s, 6.0f * s);
+        const auto row = inner.withHeight (17.0f * s);
+        const auto row2 = inner.withTrimmedTop (17.0f * s);
+        g.setColour (ink);
+        g.setFont (font (13.0f * s));
+        g.drawText (formatFreq (st.freq), row.withWidth (row.getWidth() * 0.52f), juce::Justification::centredLeft);
+        g.drawText (isPass (st.type) ? slopeNames[st.sections - 1] : juce::String (st.gainDb, 1) + " dB",
+                    row.withTrimmedLeft (row.getWidth() * 0.52f), juce::Justification::centredLeft);
         g.setColour (dim);
         g.setFont (font (10.0f * s));
-        g.drawText ("BAND " + juce::String (selected + 1) + juce::String::fromUTF8 (" · ") +
-                        typeShortNames[static_cast<int> (st.type)],
-                    inner.withHeight (14.0f * s), juce::Justification::centredLeft);
-        g.setColour (ink);
-        g.setFont (font (16.0f * s));
-        const auto row = inner.withTrimmedTop (17.0f * s).withHeight (22.0f * s);
-        g.drawText (formatFreq (st.freq), row.withWidth (row.getWidth() * 0.5f), juce::Justification::centredLeft);
-        g.drawText (isPass (st.type) ? slopeNames[st.sections - 1] : juce::String (st.gainDb, 1) + " dB",
-                    row.withTrimmedLeft (row.getWidth() * 0.5f), juce::Justification::centredLeft);
-        g.setColour (dim);
-        g.setFont (font (11.0f * s));
-        const auto row2 = inner.withTrimmedTop (42.0f * s).withHeight (14.0f * s);
-        g.drawText ("Q " + juce::String (st.q, 2), row2.withWidth (row2.getWidth() * 0.5f),
+        g.drawText ("Q " + juce::String (st.q, 2), row2.withWidth (row2.getWidth() * 0.52f),
                     juce::Justification::centredLeft);
         g.drawText (juce::String (skp::dsp::qToOctaves (st.q), 1) + " oct",
-                    row2.withTrimmedLeft (row2.getWidth() * 0.5f), juce::Justification::centredLeft);
+                    row2.withTrimmedLeft (row2.getWidth() * 0.52f), juce::Justification::centredLeft);
     }
 
     // 目盛りの数字
@@ -503,7 +523,9 @@ void EqGraph::paintHelp (juce::Graphics& g) const
         {"Double-click a point", "Delete"},
     };
     const float rowH = 18.0f * s, pad = 12.0f * s, colW = 168.0f * s, valueW = 128.0f * s;
-    const juce::Rectangle<float> panelBox (icon.getX(), icon.getBottom() + 6.0f * s, pad * 2.0f + colW + valueW,
+    // 「?」の下に、右端をそろえて出す
+    const float panelW = pad * 2.0f + colW + valueW;
+    const juce::Rectangle<float> panelBox (icon.getRight() - panelW, icon.getBottom() + 6.0f * s, panelW,
                                            pad * 2.0f + rowH * static_cast<float> (std::size (rows)));
     g.setColour (popup);
     g.fillRoundedRectangle (panelBox, 8.0f * s);
@@ -528,7 +550,7 @@ juce::Rectangle<float> EqGraph::helpIconBounds() const
 {
     const float s = scale();
     const auto a = plotArea();
-    return {a.getX() + 10.0f * s, a.getY() + 8.0f * s, 18.0f * s, 18.0f * s};
+    return {a.getRight() - 10.0f * s - 18.0f * s, a.getY() + 10.0f * s, 18.0f * s, 18.0f * s};
 }
 
 // ---- 操作 ----
