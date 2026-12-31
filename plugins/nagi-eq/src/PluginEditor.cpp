@@ -7,7 +7,6 @@ namespace nagi
 
 namespace
 {
-constexpr int defaultWidth = 800, defaultHeight = 500;
 constexpr int minWidth = 640, minHeight = 400, maxWidth = 1920, maxHeight = 1200;
 
 juce::Font font (float size, bool bold = false)
@@ -17,9 +16,7 @@ juce::Font font (float size, bool bold = false)
 
 float scaleFor (const juce::Component& c)
 {
-    return juce::jlimit (0.8f, 2.4f,
-                         juce::jmin (c.getWidth() / static_cast<float> (defaultWidth),
-                                     c.getHeight() / static_cast<float> (defaultHeight)));
+    return theme::uiScale (c.getWidth(), c.getHeight());
 }
 } // namespace
 

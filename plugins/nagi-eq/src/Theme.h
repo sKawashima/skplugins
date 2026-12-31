@@ -6,6 +6,15 @@
 namespace nagi::theme
 {
 
+/**
+    画面全体の拡大率。800 × 500 を等倍として、幅と高さの小さい方の比に合わせる。
+    幅だけ広げても (既定の 900 × 500 など)、文字や点の大きさは変わらず、グラフが横に伸びる
+*/
+inline float uiScale (int editorWidth, int editorHeight)
+{
+    return juce::jlimit (0.8f, 2.4f, juce::jmin (editorWidth / 800.0f, editorHeight / 500.0f));
+}
+
 inline const juce::Colour background{0xff0c0c0e};
 inline const juce::Colour panel{0xff121215};
 inline const juce::Colour popup{0xff17171b};

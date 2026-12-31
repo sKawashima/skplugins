@@ -82,7 +82,10 @@ EqGraph::~EqGraph()
 
 float EqGraph::scale() const
 {
-    return juce::jlimit (0.8f, 2.4f, static_cast<float> (getWidth()) / 768.0f);
+    // エディターと同じ拡大率にする (グラフの幅だけで決めると、横に広げたときに文字や点まで大きくなる)
+    if (const auto* editor = getParentComponent())
+        return theme::uiScale (editor->getWidth(), editor->getHeight());
+    return theme::uiScale (getWidth(), getHeight());
 }
 
 juce::Rectangle<float> EqGraph::plotArea() const

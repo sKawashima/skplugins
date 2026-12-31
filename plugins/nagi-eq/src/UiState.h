@@ -28,7 +28,7 @@ struct UiSettings
 {
     static constexpr int defaultAnalyzerMode = 2; // Both
     static constexpr int defaultRangeIndex = 2;   // ±30 dB (EqGraph の rangeChoices の番号)
-    static constexpr int defaultWidth = 800, defaultHeight = 500;
+    static constexpr int defaultWidth = 900, defaultHeight = 500;
 
     std::atomic<int> analyzerMode{defaultAnalyzerMode};
     std::atomic<int> rangeIndex{defaultRangeIndex};
