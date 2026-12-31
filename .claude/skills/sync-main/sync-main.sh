@@ -36,20 +36,22 @@ after=$(git rev-parse HEAD)
 
 if [ "$before" = "$after" ]; then
 	echo "already up to date: $(git log -1 --oneline)"
-	exit 0
+else
+	echo "pulled:"
+	git log --oneline "$before..$after"
+
+	# 依存 (.deps/) は、CMake が configure のときに新しい版を取ってくる。ここでは変わったことだけを知らせる
+	if git diff --name-only "$before" "$after" | grep -qx "cmake/Dependencies.cmake"; then
+		echo "note: cmake/Dependencies.cmake が変わった。次の configure で、新しい版の依存が .deps/ に取り込まれる"
+	fi
 fi
 
-echo "pulled:"
-git log --oneline "$before..$after"
-
-# 依存 (.deps/) は、CMake が configure のときに新しい版を取ってくる。ここでは変わったことだけを知らせる
-if git diff --name-only "$before" "$after" | grep -qx "cmake/Dependencies.cmake"; then
-	echo "note: cmake/Dependencies.cmake が変わった。次の configure で、新しい版の依存が .deps/ に取り込まれる"
-fi
-
-# 取り込んだ master を Release でビルドし、VST3 を手元のプラグインフォルダに入れる。
+# master を Release でビルドし、VST3 を手元のプラグインフォルダに入れる。
+# 入れたコミット (build/local/.installed-commit) が今の master と違うときに入れる。この実行で取り込んだかどうかでは決めない
+# (start-task --no-install が先に取り込んだ分や、前に失敗した分も入れるため)。
 # pull は済んでいるので、失敗しても終了コード 4 で知らせるだけにする (失敗したときは元のプラグインが残る)
-if [ "$install" -eq 1 ]; then
+installed=$(cat "$main/build/local/.installed-commit" 2>/dev/null || true)
+if [ "$install" -eq 1 ] && [ "$installed" != "$after" ]; then
 	echo "Release ビルドを手元のプラグインフォルダに入れる (scripts/install-local.sh)"
 	if ! bash "$main/scripts/install-local.sh"; then
 		echo "FAILED: Release ビルドを手元に入れられなかった。プラグインフォルダは元のまま"

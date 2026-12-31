@@ -84,6 +84,12 @@ function(skp_add_plugin target)
 
 	target_sources(${target} PRIVATE ${ARG_SOURCES})
 
+	# 全プラグインの VST3 だけをまとめてビルドするターゲット (scripts/install-local.sh が使う)
+	if(NOT TARGET skp_vst3)
+		add_custom_target(skp_vst3)
+	endif()
+	add_dependencies(skp_vst3 ${target}_VST3)
+
 	target_compile_definitions(${target} PUBLIC
 		JUCE_WEB_BROWSER=0
 		JUCE_USE_CURL=0
