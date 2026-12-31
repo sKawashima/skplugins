@@ -83,13 +83,14 @@ Palette readPalette (Reader& in, int entries)
     return palette;
 }
 
-// LZW で圧縮された色番号の列を展開する。out には pixelCount 個まで書く。
+// LZW で圧縮された色番号の列を展開する。out には pixelCount 個まで書き、書けた数を written に入れる。
 // 壊れたデータに当たったら、そこまでで止める (読めた分は残す)
 // shouldStop が true を返したら false を返す
 bool decodeLzw (const std::vector<std::uint8_t>& data, int minCodeSize, std::size_t pixelCount,
-                std::vector<std::uint8_t>& out, const std::function<bool()>& shouldStop)
+                std::vector<std::uint8_t>& out, std::size_t& written, const std::function<bool()>& shouldStop)
 {
     out.assign (pixelCount, 0);
+    written = 0;
 
     if (minCodeSize < 1 || minCodeSize > 11)
         return true;
@@ -117,7 +118,6 @@ bool decodeLzw (const std::vector<std::uint8_t>& data, int minCodeSize, std::siz
 
     std::size_t bitPos = 0;
     const std::size_t totalBits = data.size() * 8;
-    std::size_t written = 0;
 
     const auto readCode = [&]() -> int
     {
@@ -339,7 +339,8 @@ GifDecodeResult decodeGif (const std::uint8_t* data, std::size_t size, std::size
         if (control.disposal == 3)
             saved = canvas;
 
-        if (!decodeLzw (lzwData, minCodeSize, pixelCount, indices, shouldStop))
+        std::size_t decodedCount = 0;
+        if (!decodeLzw (lzwData, minCodeSize, pixelCount, indices, decodedCount, shouldStop))
         {
             result = {};
             result.error = GifError::cancelled;
@@ -374,8 +375,14 @@ GifDecodeResult decodeGif (const std::uint8_t* data, std::size_t size, std::size
             if (canvasY >= bottom)
                 continue;
 
-            const auto* src = indices.data() + static_cast<std::size_t> (i) * static_cast<std::size_t> (frameWidth);
-            for (int x = left; x < right; ++x)
+            // 展開できなかった画素 (途中で切れた・壊れたデータの先) は、ブラウザと同じく描かずに前の絵を残す
+            const auto rowStart = static_cast<std::size_t> (i) * static_cast<std::size_t> (frameWidth);
+            if (rowStart >= decodedCount)
+                continue;
+            const auto decodedInRow = std::min (static_cast<std::size_t> (frameWidth), decodedCount - rowStart);
+            const int rowRight = std::min (right, left + static_cast<int> (decodedInRow));
+            const auto* src = indices.data() + rowStart;
+            for (int x = left; x < rowRight; ++x)
             {
                 const int index = src[x - left];
                 if (index == control.transparentIndex || index >= static_cast<int> (palette.size()))

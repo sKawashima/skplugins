@@ -348,3 +348,18 @@ TEST_CASE ("shouldStop が true を返したら cancelled で抜ける")
     CHECK (result.error == GifError::cancelled);
     CHECK (result.animation.frames.empty());
 }
+
+TEST_CASE ("色番号が足りない (途中で切れた) フレームは、展開できた画素だけを描き、残りは前の絵を残す")
+{
+    TestFrame base{0, 0, 4, 1, {1, 1, 1, 1}};
+    // 4 画素のフレームだが、色番号は 2 つで終わる
+    TestFrame shortFrame{0, 0, 4, 1, {2, 2}};
+    const auto result = decode (makeGif (4, 1, {base, shortFrame}));
+    REQUIRE (result.error == GifError::none);
+    const auto& a = result.animation;
+    REQUIRE (a.frames.size() == 2);
+    CHECK (pixel (a, 1, 0, 0) == green);
+    CHECK (pixel (a, 1, 1, 0) == green);
+    CHECK (pixel (a, 1, 2, 0) == red);
+    CHECK (pixel (a, 1, 3, 0) == red);
+}

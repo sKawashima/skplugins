@@ -124,3 +124,30 @@ TEST_CASE ("フレームが無い・1 枚だけのときは 0 番を返す")
     CHECK (FrameSchedule().frameAt (0.5) == 0);
     CHECK (FrameSchedule ({100}).frameAt (0.7) == 0);
 }
+
+TEST_CASE ("小節の番号を渡さない DAW でも、拍子が変わった後の小節の番号を数え続ける")
+{
+    beatgif::BarCounter counter;
+    // 4/4 で 2 小節 (ppq 0〜8)、そのあと 3/4
+    CHECK (counter.update (0.0, 0.0, fourFour) == 0);
+    CHECK (counter.update (2.0, 0.0, fourFour) == 0);
+    CHECK (counter.update (4.1, 4.0, fourFour) == 1);
+    CHECK (counter.update (8.0, 8.0, threeFour) == 2); // 曲の先頭から 3/4 なら 8/3 ≈ 3 になるところ
+    CHECK (counter.update (11.0, 11.0, threeFour) == 3);
+
+    // 変わった小節の頭で、2 小節 (6 拍) の 1 周も頭に揃う
+    CHECK (loopPhase (BarPosition{8.0, 8.0, 2}, threeFour, 6.0) == Approx (0.0));
+}
+
+TEST_CASE ("再生位置が戻ったり飛んだりしたら、小節の番号を数え直す")
+{
+    beatgif::BarCounter counter;
+    CHECK (counter.update (0.0, 0.0, fourFour) == 0);
+    CHECK (counter.update (4.0, 4.0, fourFour) == 1);
+    // 先頭に戻る (DAW のループ)
+    CHECK (counter.update (0.0, 0.0, fourFour) == 0);
+    // 先へ飛ぶ
+    CHECK (counter.update (40.5, 40.0, fourFour) == 10);
+    // 止まったまま (同じ位置) なら変わらない
+    CHECK (counter.update (40.5, 40.0, fourFour) == 10);
+}

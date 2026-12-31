@@ -46,10 +46,12 @@ void BeatGifProcessor::processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer
 
     // 再生位置とテンポは、渡されなかったら前の値のままにする。拍子と小節の位置は、渡されたかどうかも渡す
     auto t = lastTransport;
-    if (const auto ppq = position->getPpqPosition())
-        t.ppq = *ppq;
     if (const auto tempo = position->getBpm(); tempo.hasValue() && *tempo > 0.0)
         t.bpm = *tempo;
+    if (const auto ppq = position->getPpqPosition())
+        t.ppq = *ppq;
+    else if (const auto seconds = position->getTimeInSeconds())
+        t.ppq = *seconds * t.bpm / 60.0; // Standalone は経過時間だけを渡すので、今のテンポで拍に直す
 
     const auto signature = position->getTimeSignature();
     t.hasTimeSignature = signature.hasValue();
@@ -64,10 +66,18 @@ void BeatGifProcessor::processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer
     if (lastBarStart.hasValue())
         t.lastBarStart = *lastBarStart;
 
-    const auto barCount = position->getBarCount();
-    t.hasBarCount = barCount.hasValue();
-    if (barCount.hasValue())
+    // 小節の番号は、DAW が渡せばそれを、渡さなければ小節の頭が進むのを数えて出す
+    t.hasBarCount = false;
+    if (const auto barCount = position->getBarCount())
+    {
+        t.hasBarCount = true;
         t.barCount = *barCount;
+    }
+    else if (t.hasTimeSignature && t.hasLastBarStart)
+    {
+        t.hasBarCount = true;
+        t.barCount = barCounter.update (t.ppq, t.lastBarStart, beatgif::sanitizeMeter ({t.numerator, t.denominator}));
+    }
 
     lastTransport = t;
     publishTransport (t);

@@ -106,6 +106,38 @@ inline BarPosition barPositionFromSongStart (double ppq, Meter meter)
     return {ppq, index * bar, static_cast<std::int64_t> (index)};
 }
 
+// DAW が小節の番号を渡さないとき (JUCE の VST3・AU のラッパーは渡さない) に、小節の頭が進むのを数えて
+// 番号を出す。オーディオスレッドから呼ぶ (確保もロックもしない)。
+// 再生位置が戻った・1 小節より大きく飛んだときは、拍子が曲の先頭から変わらないものとして数え直す
+class BarCounter
+{
+public:
+    std::int64_t update (double ppq, double lastBarStart, Meter meter)
+    {
+        constexpr double eps = 1.0e-6;
+        const double bar = barLength (meter);
+        const bool continuous = started && ppq >= previousPpq - eps && lastBarStart >= previousBarStart - eps &&
+                                lastBarStart - previousBarStart <= previousBarLength * 1.5 + eps;
+        if (!continuous)
+            index = static_cast<std::int64_t> (std::llround (lastBarStart / bar));
+        else if (lastBarStart > previousBarStart + eps)
+            ++index; // 1 小節進んだ (その小節が前の拍子でも、変わった後の拍子でも 1 つ)
+
+        started = true;
+        previousPpq = ppq;
+        previousBarStart = lastBarStart;
+        previousBarLength = bar;
+        return index;
+    }
+
+private:
+    bool started = false;
+    double previousPpq = 0.0;
+    double previousBarStart = 0.0;
+    double previousBarLength = 4.0;
+    std::int64_t index = 0;
+};
+
 // 長さ loopLength の 1 周のどこにいるか (0 以上 1 未満)。1 周の頭は必ず小節の頭に来る。
 // 小節より短い 1 周は小節の頭からかぞえ、小節より長い 1 周は小節の番号で揃える
 inline double loopPhase (const BarPosition& position, Meter meter, double loopLength)

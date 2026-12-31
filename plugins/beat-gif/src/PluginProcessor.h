@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RainbowBackground.h"
+#include "core/BeatLoop.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -71,7 +72,8 @@ private:
     std::atomic<double> tPpq{0.0}, tBpm{120.0}, tLastBarStart{0.0};
     std::atomic<int> tNumerator{4}, tDenominator{4}, tFlags{0};
     std::atomic<std::int64_t> tBarCount{0};
-    Transport lastTransport; // オーディオスレッドだけが触る
+    Transport lastTransport;        // オーディオスレッドだけが触る
+    beatgif::BarCounter barCounter; // オーディオスレッドだけが触る
 
     // ホストに、パラメータ以外の状態が変わったことを知らせる (保存していない変更として扱わせる)
     void notifyStateChanged();
