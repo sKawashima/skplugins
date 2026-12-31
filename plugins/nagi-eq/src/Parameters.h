@@ -103,6 +103,13 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         return v >= 1000.0f ? String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz"
                             : String (v, v < 100.0f ? 1 : 0) + " Hz";
     };
+    // 表示が "2.00 kHz" なので、文字で入れるときも k / kHz を読む (無いと JUCE の既定は数字だけを読み、2 Hz になる)
+    const auto freqValue = [] (const String& text)
+    {
+        const auto t = text.trim().toLowerCase();
+        const float v = t.getFloatValue();
+        return t.containsChar ('k') ? v * 1000.0f : v;
+    };
 
     for (int b = 0; b < maxBands; ++b)
     {
@@ -118,7 +125,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                                  static_cast<int> (d.type)));
         group->addChild (std::make_unique<AudioParameterFloat> (
             id (BandParam::freq), name + "Freq", logRange (minFreq, maxFreq), d.freq,
-            AudioParameterFloatAttributes().withStringFromValueFunction (freqText)));
+            AudioParameterFloatAttributes().withStringFromValueFunction (freqText).withValueFromStringFunction (
+                freqValue)));
         group->addChild (std::make_unique<AudioParameterFloat> (
             id (BandParam::gain), name + "Gain", NormalisableRange<float> (minGain, maxGain), 0.0f,
             AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int)
