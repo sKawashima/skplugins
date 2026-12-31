@@ -288,7 +288,7 @@ gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$
 
 上の条件がすべてそろったら、マージの前に毎回、AskUserQuestion でユーザーにマージしてよいかを聞く。UI に変化が無い PR・Dependabot の PR でも省かない(master に入れたものはそのまま配布されるため)。答えが出るまではマージしない。
 
-- 問いには、PR の番号とタイトル、マージするコミットの短い SHA、変更の要点、レビューの回数と直さなかった指摘を書く。UI に変化がある PR では、ユーザーが見るところ(どのプラグインの、どの画面・操作か)と、Standalone 版を起動する方法(`cmake --preset dev && cmake --build --preset dev` でビルドしたもの)も書く。このスキルはスクリーンショットを撮らず、PR にも添えない
+- 問いには、PR の番号とタイトル、マージするコミットの短い SHA、変更の要点、レビューの回数と直さなかった指摘を書く。UI に変化がある PR では、ユーザーが見るところ(どのプラグインの、どの画面・操作か)と、PR の head を Standalone 版で起動する方法も書く。起動する方法は、PR のブランチの worktree の絶対パス(メインの checkout は master にいるので、そこでビルドすると PR の変更が入らない)、そこで流すコマンド(`cmake --preset dev && cmake --build --preset dev`)、できる Standalone 版の絶対パス(JUCE は `<ビルドフォルダ>/plugins/<フォルダ名>/<ターゲット名>_artefacts/Debug/Standalone/` の下に作る。ビルド済みなら `find <worktree>/build/dev -path "*/Standalone/*.app" -prune` で確かめた実際のパス)を書く。このスキルはスクリーンショットを撮らず、PR にも添えない
 - 選択肢は「マージする」と「マージしない」にする。直してほしい点は「Other」で書いてもらう
 - **マージする** → この下の `gh pr merge` に進む
 - **マージしない・直してほしい点がある** → マージしない。直してほしい点は人の指摘と同じく 2 のとおり対応して push し、0 からやり直す(レビューの回数の数え方は変えない)。何も直さずに止めるなら報告して終わる
