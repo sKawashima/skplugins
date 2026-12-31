@@ -311,11 +311,8 @@ void EqGraph::paint (juce::Graphics& g)
             }
             if (peakHoldOn())
             {
-                juce::Path dashed;
-                const float dash[] = {2.0f * s, 3.0f * s};
-                juce::PathStrokeType (1.0f * s).createDashedStroke (dashed, spectrumPath (filled.peaks()), dash, 2);
                 g.setColour (accent.withAlpha (0.55f));
-                g.fillPath (dashed);
+                g.strokePath (spectrumPath (filled.peaks()), juce::PathStrokeType (1.0f * s));
             }
         }
 
