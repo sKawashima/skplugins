@@ -105,22 +105,18 @@ double EqGraph::xToFreq (float x) const
 
 float EqGraph::range() const
 {
-    const int i =
-        juce::jlimit (0, 2, static_cast<int> (processor.parameters.state.getProperty (ui_state::rangeIndex, 0)));
+    const int i = juce::jlimit (0, 2, processor.uiSettings.rangeIndex.load());
     return rangeChoices[i];
 }
 
 AnalyzerMode EqGraph::mode() const
 {
-    return static_cast<AnalyzerMode> (
-        juce::jlimit (0, 2,
-                      static_cast<int> (processor.parameters.state.getProperty (
-                          ui_state::analyzerMode, static_cast<int> (AnalyzerMode::both)))));
+    return static_cast<AnalyzerMode> (juce::jlimit (0, 2, processor.uiSettings.analyzerMode.load()));
 }
 
 bool EqGraph::peakHoldOn() const
 {
-    return static_cast<bool> (processor.parameters.state.getProperty (ui_state::peakHold, true));
+    return processor.uiSettings.peakHold.load();
 }
 
 float EqGraph::gainToY (double db) const
@@ -241,16 +237,14 @@ void EqGraph::resized()
     updateDisplayFrequencies();
 }
 
-void EqGraph::resetPeaks()
-{
-    preAnalyzer.resetPeak();
-    postAnalyzer.resetPeak();
-}
-
 void EqGraph::timerCallback()
 {
     if (!juce::approximatelyEqual (displaySampleRate, processor.getDisplaySampleRate()))
         updateDisplayFrequencies();
+    // オフのあいだは最大値を残さない (オフにした時点で消える。状態の読み込みでオフになったときも同じ)
+    const bool hold = peakHoldOn();
+    preAnalyzer.setPeakHold (hold);
+    postAnalyzer.setPeakHold (hold);
     preAnalyzer.update (processor.preTap);
     postAnalyzer.update (processor.postTap);
     repaint();
@@ -545,6 +539,8 @@ void EqGraph::mouseDown (const juce::MouseEvent& e)
     {
         drag = Drag::node;
         dragOffset = nodePosition (n) - e.position;
+        dragStartPosition = e.position;
+        dragStartGain = processor.bandParams[static_cast<size_t> (n)].gain->load();
         beginGesture (n, BandParam::freq);
         beginGesture (n, BandParam::gain);
     }
@@ -562,8 +558,13 @@ void EqGraph::mouseDrag (const juce::MouseEvent& e)
         const auto type = processor.bandParams[static_cast<size_t> (selected)].settings().type;
         if (!e.mods.isShiftDown())
             setValue (selected, BandParam::freq, static_cast<float> (xToFreq (p.x)));
-        if (!isPass (type))
-            setValue (selected, BandParam::gain, juce::jlimit (-range(), range(), static_cast<float> (yToGain (p.y))));
+        // ゲインは、つかんだときの値に縦に動かした分を足す。縦に動かしていなければ書き換えない
+        const float dy = e.position.y - dragStartPosition.y;
+        if (!isPass (type) && !juce::exactlyEqual (dy, 0.0f))
+        {
+            const auto delta = static_cast<float> (yToGain (dragStartPosition.y + dy) - yToGain (dragStartPosition.y));
+            setValue (selected, BandParam::gain, juce::jlimit (minGain, maxGain, dragStartGain + delta));
+        }
     }
     else if (drag == Drag::qLow || drag == Drag::qHigh)
     {

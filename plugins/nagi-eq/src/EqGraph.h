@@ -16,16 +16,6 @@ enum class AnalyzerMode
     both = 2,
 };
 
-/** プラグインの状態 (parameters.state) に保存する、表示の設定の名前 */
-namespace ui_state
-{
-inline const juce::Identifier analyzerMode{"uiAnalyzerMode"};
-inline const juce::Identifier rangeIndex{"uiRangeIndex"};
-inline const juce::Identifier peakHold{"uiPeakHold"};
-inline const juce::Identifier width{"uiWidth"};
-inline const juce::Identifier height{"uiHeight"};
-} // namespace ui_state
-
 /** EQ の縦軸の範囲 (±dB) の選択肢 */
 inline constexpr float rangeChoices[] = {12.0f, 24.0f, 30.0f};
 
@@ -55,7 +45,6 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     /** 最大値を残す値を消す (Peak hold をオフにしたとき) */
-    void resetPeaks();
 
 private:
     enum class Drag
@@ -103,6 +92,9 @@ private:
     int selected = -1, hovered = -1;
     Drag drag = Drag::none;
     juce::Point<float> dragOffset;
+    /** 点をつかんだときのマウスの位置とゲイン。表示の範囲の外のゲインを、つかんだだけで端の値に変えないため */
+    juce::Point<float> dragStartPosition;
+    float dragStartGain = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EqGraph)
 };

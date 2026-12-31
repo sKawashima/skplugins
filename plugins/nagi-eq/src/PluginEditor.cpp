@@ -161,13 +161,22 @@ NagiEqEditor::NagiEqEditor (NagiEqProcessor& p)
 {
     setLookAndFeel (&lookAndFeel);
 
-    analyzerMode.onChange = [this] (int i) { setUiState (ui_state::analyzerMode, i); };
-    rangeControl.onChange = [this] (int i) { setUiState (ui_state::rangeIndex, i); };
-    peakHold.onChange = [this] (bool on)
+    auto& ui = nagiProcessor.uiSettings;
+    analyzerMode.onChange = [this, &ui] (int i)
     {
-        setUiState (ui_state::peakHold, on);
-        if (!on)
-            graph.resetPeaks();
+        ui.analyzerMode = i;
+        graph.repaint();
+    };
+    rangeControl.onChange = [this, &ui] (int i)
+    {
+        ui.rangeIndex = i;
+        graph.repaint();
+    };
+    // オフにしたときの最大値の消去は、グラフが uiSettings.peakHold を見て行う (状態の読み込みでオフになったときも同じ)
+    peakHold.onChange = [this, &ui] (bool on)
+    {
+        ui.peakHold = on;
+        graph.repaint();
     };
     outputGain.setDoubleClickReturnValue (true, 0.0);
     outputGain.onValueChange = [this] { repaint(); };
@@ -181,11 +190,8 @@ NagiEqEditor::NagiEqEditor (NagiEqProcessor& p)
 
     // setResizeLimits はその場でエディターを最小の大きさにし、resized() が呼ばれる。
     // 保存してある大きさを上書きしないよう、先に読んでおき、作り終えるまでは保存しない
-    const auto& state = nagiProcessor.parameters.state;
-    const int savedWidth =
-        juce::jlimit (minWidth, maxWidth, static_cast<int> (state.getProperty (ui_state::width, defaultWidth)));
-    const int savedHeight =
-        juce::jlimit (minHeight, maxHeight, static_cast<int> (state.getProperty (ui_state::height, defaultHeight)));
+    const int savedWidth = juce::jlimit (minWidth, maxWidth, ui.width.load());
+    const int savedHeight = juce::jlimit (minHeight, maxHeight, ui.height.load());
     setResizable (true, true);
     setResizeLimits (minWidth, minHeight, maxWidth, maxHeight);
     setSize (savedWidth, savedHeight);
@@ -200,20 +206,13 @@ NagiEqEditor::~NagiEqEditor()
     setLookAndFeel (nullptr);
 }
 
-void NagiEqEditor::setUiState (const juce::Identifier& id, const juce::var& v)
-{
-    nagiProcessor.parameters.state.setProperty (id, v, nullptr);
-    graph.repaint();
-}
-
 void NagiEqEditor::timerCallback()
 {
     // プリセットやセッションを読んで状態が置き換わったときに、表示の設定を合わせる
-    const auto& state = nagiProcessor.parameters.state;
-    analyzerMode.setSelected (juce::jlimit (
-        0, 2, static_cast<int> (state.getProperty (ui_state::analyzerMode, static_cast<int> (AnalyzerMode::both)))));
-    rangeControl.setSelected (juce::jlimit (0, 2, static_cast<int> (state.getProperty (ui_state::rangeIndex, 0))));
-    peakHold.setOn (static_cast<bool> (state.getProperty (ui_state::peakHold, true)));
+    const auto& ui = nagiProcessor.uiSettings;
+    analyzerMode.setSelected (juce::jlimit (0, 2, ui.analyzerMode.load()));
+    rangeControl.setSelected (juce::jlimit (0, 2, ui.rangeIndex.load()));
+    peakHold.setOn (ui.peakHold.load());
 }
 
 float NagiEqEditor::scale() const
@@ -273,9 +272,8 @@ void NagiEqEditor::resized()
 {
     if (constructed)
     {
-        auto& state = nagiProcessor.parameters.state;
-        state.setProperty (ui_state::width, getWidth(), nullptr);
-        state.setProperty (ui_state::height, getHeight(), nullptr);
+        nagiProcessor.uiSettings.width = getWidth();
+        nagiProcessor.uiSettings.height = getHeight();
     }
 
     const float s = scale();

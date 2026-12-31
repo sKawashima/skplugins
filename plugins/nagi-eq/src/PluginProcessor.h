@@ -2,6 +2,7 @@
 
 #include "AnalyzerTap.h"
 #include "Parameters.h"
+#include "UiState.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -37,6 +38,8 @@ public:
     double getDisplaySampleRate() const noexcept;
 
     juce::AudioProcessorValueTreeState parameters;
+    /** 表示の設定。UI はここを読み書きし、状態の保存と読み込みのときにだけツリーに出し入れする */
+    nagi::UiSettings uiSettings;
     std::array<nagi::BandParamPointers, nagi::maxBands> bandParams;
 
     nagi::AnalyzerTap preTap, postTap;

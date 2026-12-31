@@ -69,7 +69,6 @@ public:
 private:
     void timerCallback() override;
     float scale() const;
-    void setUiState (const juce::Identifier&, const juce::var&);
 
     NagiEqProcessor& nagiProcessor;
     bool constructed = false;
