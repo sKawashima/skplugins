@@ -729,7 +729,9 @@ void EqGraph::showBandMenu (int band)
     menu.addSeparator();
     menu.addItem (20, "On", true, processor.bandParams[static_cast<size_t> (band)].isOn());
     menu.addSeparator();
-    menu.addItem (0, "Double-click a point to delete", false);
+    // 押せない説明の項目。JUCE は ID 0 を「何も選ばなかった」に使い、0 の項目には jassert
+    // を出すので、使わない番号にする
+    menu.addItem (99, "Double-click a point to delete", false);
 
     juce::Component::SafePointer<EqGraph> safe (this);
     menu.showMenuAsync (
