@@ -14,7 +14,7 @@ bash plugins/shime-comp/tools/setup.sh   # build/shime-comp-tools/venv に pedal
 V=build/shime-comp-tools/venv/bin/python
 C=build/shime-comp-calibration
 
-# 1. テスト信号 (48 kHz・24 bit・約 3 分) と、区間の時刻 (timeline.json) を作る
+# 1. テスト信号 (48 kHz・24 bit・約 3 分 20 秒) と、区間の時刻 (timeline.json) を作る
 python3 plugins/shime-comp/tools/make_test_signals.py $C
 
 # 2. references.json の設定で CLA に通して書き出す (32 bit 浮動小数点。0 dBFS を超えても切らない)

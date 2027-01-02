@@ -19,6 +19,7 @@ from pathlib import Path
 
 SR = 48000
 SILENCE = 1.0  # 区間の間の無音 (秒)
+SETTLE = 10.0  # バースト・hold の区間の前に置く無音 (秒)。前の区間の圧縮から戻りきってから測る
 
 
 def db(x):
@@ -162,12 +163,14 @@ def main():
     section("level_steps_1k", "1 kHz を -40〜0 dBFS まで 2 dB ずつ 1.5 秒ずつ上げる。各段の終わりの出力で静的なかかり方 (入出力の曲線) を測る",
             level_steps(1000, levels, 1.5))
 
+    signal += silence(SETTLE)  # 階段の 0 dBFS までの圧縮から戻りきってから、バーストを測る
     bursts = []
     for d in (0.05, 0.2, 1.0, 4.0):
         bursts += level_steps(1000, [-30], 2.0) + level_steps(1000, [-6], d) + level_steps(1000, [-30], 8.0)
     section("bursts_1k", "1 kHz の -30 dBFS の上に、-6 dBFS を 0.05 / 0.2 / 1 / 4 秒だけ重ねる。アタックと、2 段のリリース、直前の圧縮の長さで戻りが遅くなるか (光学セルの記憶) を測る",
             bursts)
 
+    signal += silence(SETTLE)
     section("long_hold_1k", "1 kHz を -12 dBFS で 20 秒続けてから -30 dBFS に落とす。長く圧縮した後のリリース (数秒かかる戻り) を測る",
             level_steps(1000, [-30], 2.0) + level_steps(1000, [-12], 20.0) + level_steps(1000, [-30], 15.0))
 
