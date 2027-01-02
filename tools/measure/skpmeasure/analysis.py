@@ -31,7 +31,7 @@ def find_section(timeline, **match):
 
 
 def align(x, y, sr, timeline, max_lag_sec=0.05):
-    """y を x に合わせる。align=True の区間の相互相関で、プラグインの遅延 (サンプル) を求める"""
+    """y を x に合わせる。align=True の区間の相互相関の絶対値の最大で、プラグインの遅延 (サンプル) と極性 (1 / -1) を求める"""
     s = find_section(timeline, align=True)
     if s is None:
         raise SystemExit("ERROR: timeline.json に遅延を合わせる区間 (align=True) が無い")
@@ -39,9 +39,11 @@ def align(x, y, sr, timeline, max_lag_sec=0.05):
     a, b = x[a0:a1], y[a0:a1 + int(max_lag_sec * sr)]
     n = 1 << int(np.ceil(np.log2(len(a) + len(b))))
     c = np.fft.irfft(np.fft.rfft(b, n) * np.conj(np.fft.rfft(a, n)), n)  # c[d] = Σ a[i]·b[i+d]
-    lag = int(np.argmax(c[: int(max_lag_sec * sr)]))
+    c = c[: int(max_lag_sec * sr)]
+    lag = int(np.argmax(np.abs(c)))  # 極性が反転する出力でも遅延を取り違えない
+    polarity = 1 if c[lag] >= 0 else -1
     y = np.concatenate([y[lag:], np.zeros(lag)])
-    return y[: len(x)], lag
+    return y[: len(x)], lag, polarity
 
 
 def gain_track(x, y, sr, t0, t1, win=WIN):
@@ -117,7 +119,7 @@ def analyze_tones(x, y, sr, s):
                 return spec[max(0, i - 3) : i + 4].max()
 
             f0 = mag(f)
-            ks = [k for k in range(2, 6) if f * k < sr / 2]
+            ks = [k for k in range(2, 6) if f * k < sr / 2] if f0 > 1e-9 else []  # 基本波が出ていなければ倍音は測らない (null)
             hs = {f"h{k}_db": round(float(20 * np.log10(mag(f * k) / f0 + 1e-12)), 1) for k in ks}
             thd = float(np.sqrt(sum(mag(f * k) ** 2 for k in ks)) / f0) if ks else None
             res.append({"freq": f, "in_dbfs": lv, "gain_db": round(rms_db(y[a:b]) - rms_db(x[a:b]), 2),
@@ -169,12 +171,12 @@ ANALYZERS = {"steps": analyze_steps, "tones": analyze_tones, "noise": analyze_no
 def analyze(x, y, sr, timeline):
     if sr != timeline["sample_rate"]:
         raise SystemExit(f"ERROR: サンプルレートが timeline.json ({timeline['sample_rate']}) と違う ({sr})")
-    y, lag = align(x, y, sr, timeline)
+    y, lag, polarity = align(x, y, sr, timeline)
     steps = find_section(timeline, kind="steps")
     base = 0.0
     if steps:
         base = analyze_steps(x, y, sr, steps)["points"][int(np.argmin(steps["params"]["levels"]))]["gain_db"]
-    out = {"latency_samples": lag, "base_gain_db": base, "base_from": steps["name"] if steps else None, "sections": {}}
+    out = {"latency_samples": lag, "polarity": polarity, "base_gain_db": base, "base_from": steps["name"] if steps else None, "sections": {}}
     for s in timeline["sections"]:
         if s["kind"] == "bursts":
             r = analyze_bursts(x, y, sr, s, base)
@@ -189,7 +191,7 @@ def analyze(x, y, sr, timeline):
 
 def summary(name, r):
     """1 行の要約 (画面用)"""
-    parts = [f"{name:20s} latency {r['latency_samples']:4d}"]
+    parts = [f"{name:20s} latency {r['latency_samples']:4d}" + (" (極性反転)" if r["polarity"] < 0 else "")]
     for sname, s in r["sections"].items():
         if s["kind"] == "steps":
             top = s["points"][-1]

@@ -103,7 +103,7 @@ def nice_ticks(lo, hi, n=5):
 
 def line_chart(title, series, x_label, y_label, logx=False, markers=True):
     """series: [(名前, [(x, y), ...])]。y が None の点は描かない"""
-    series = [(n, [(x, y) for x, y in pts if y is not None]) for n, pts in series]
+    series = [(n, [(x, y) for x, y in pts if y is not None and math.isfinite(y)]) for n, pts in series]
     allp = [p for _, pts in series for p in pts]
     if not allp:
         return f'<div class="chart"><div class="title">{esc(title)}</div><p class="note">値が無い</p></div>'
@@ -241,7 +241,8 @@ def build(results, pairs, title="測定レポート"):
         rb = results[names[1]] if len(names) > 1 else None
         body.append(f"<h2>{esc(' と '.join(names))}</h2>")
         body.append(render_meta(ra) + (render_meta(rb) if rb else ""))
-        body.append(f'<div class="meta">遅延: {" / ".join(str(results[n]["latency_samples"]) for n in names)} サンプル</div>')
+        body.append(f'<div class="meta">遅延: {" / ".join(str(results[n]["latency_samples"]) for n in names)} サンプル。極性: '
+                    f'{" / ".join("反転" if results[n].get("polarity", 1) < 0 else "正" for n in names)}</div>')
         for sname, sa in ra["sections"].items():
             sb = rb["sections"].get(sname) if rb else None
             if rb and sb is None:
