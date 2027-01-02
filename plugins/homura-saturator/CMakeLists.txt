@@ -12,3 +12,8 @@ skp_add_plugin(HomuraSaturator
 
 # スペクトル (ピンクノイズが水平に見えるアナライザー) と、オーバーサンプリング (juce_dsp) は libs/skp_core から使う
 target_link_libraries(HomuraSaturator PRIVATE skp::skp_core)
+
+# 音質評価 (基準は PR #37)。プロセッサーに試験信号を通して測る
+if(SKP_BUILD_TESTS)
+	add_subdirectory(tests)
+endif()
