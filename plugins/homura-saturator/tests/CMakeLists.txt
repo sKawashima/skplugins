@@ -12,3 +12,6 @@ target_link_libraries(homura_saturator_quality_tests PRIVATE HomuraSaturator Cat
 
 # 実行ファイルをまるごと 1 つのテストとして登録する (理由は libs/skp_dsp/tests/CMakeLists.txt)
 add_test(NAME homura_saturator_quality_tests COMMAND homura_saturator_quality_tests)
+# 処理の速さは時間で決まるので、合否に入れずに倍率を出すだけ (CI のログで見る)。合否を見るときは手元で
+# HOMURA_CHECK_SPEED=1 を付けて homura_saturator_quality_tests "[.speed]" を流す
+add_test(NAME homura_saturator_speed COMMAND homura_saturator_quality_tests "[.speed]")

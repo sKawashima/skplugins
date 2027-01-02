@@ -69,6 +69,11 @@ jobs:
       - name: Test
         run: ctest --preset check
 
+      # HOMURA Saturator の処理の速さ (実時間の何倍か) をログに出す。ほかのジョブと共有するマシンで速さがぶれるので、
+      # 合否には入れない (PR #37)
+      - name: Report processing speed
+        run: ctest --preset check -R '^homura_saturator_speed$' -V
+
       - name: Save dependency sources
         if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

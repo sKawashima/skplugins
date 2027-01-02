@@ -3,12 +3,16 @@
 #include "Parameters.h"
 #include "PluginProcessor.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
+#include <iostream>
 #include <complex>
 #include <functional>
+#include <limits>
 #include <random>
 #include <skp/dsp/dc_blocker.h>
 #include <skp/dsp/loudness_match.h>
@@ -21,7 +25,13 @@ constexpr int blockSize = 512;
 constexpr int fftOrder = 15, N = 1 << fftOrder; // 32768 点。ビンの幅は 1.465 Hz
 constexpr double pi = 3.14159265358979323846;
 
-double dbOf (double lin) { return lin > 0.0 ? 20.0 * std::log10 (lin) : -300.0; }
+/** dB。無音 (0) は -300 dB にする。NaN と無限大は、基準との比べが必ず落ちるよう NaN のまま返す */
+double dbOf (double lin)
+{
+    if (! std::isfinite (lin))
+        return std::numeric_limits<double>::quiet_NaN();
+    return lin > 0.0 ? 20.0 * std::log10 (lin) : -300.0;
+}
 double binHz (int k) { return k * sr / N; }
 
 /** 測るためのプラグイン。パラメータを決めてから prepareToPlay する */
@@ -232,7 +242,7 @@ TEST_CASE ("遅延: 20 Hz〜16 kHz で、周波数による遅延の差が 0.05 
         INFO (binHz (bin) << " Hz: " << delay << " サンプル");
         delays.push_back (delay);
     }
-    // 20 Hz は直流を取り除くフィルター (5 Hz) の位相のずれを含むので、差は 1 kHz 以上の中で見る
+    // 20 Hz は直流を取り除くフィルター (HomuraSaturatorProcessor::dcCutoffHz) の位相のずれを含むので、差は 1 kHz 以上の中で見る
     const auto [mn, mx] = std::minmax_element (delays.begin() + 1, delays.end());
     INFO ("1 kHz 以上の遅延の幅: " << *mn << " 〜 " << *mx);
     CHECK (*mx - *mn <= 0.05);
@@ -417,7 +427,10 @@ TEST_CASE ("LINK: -18 dBFS の素材で、LINK の前後の聴こえる音量の
             }
 }
 
-TEST_CASE ("重さ: ステレオ 48 kHz を実時間の 20 倍以上の速さで処理できる")
+// 処理にかかった時間で決まるので、CI (ほかのジョブと共有するマシン) では合否に入れず、倍率を出すだけにする (PR #37)。
+// 既定の実行からは外し ([.speed])、CI では homura_saturator_speed として別に流してログに出す。
+// 合否を見るときは、手元で HOMURA_CHECK_SPEED=1 を付けて "[.speed]" を指定して流す
+TEST_CASE ("重さ: ステレオ 48 kHz を実時間の 20 倍以上の速さで処理できる", "[.speed]")
 {
     initialiseJuce();
     Plugin pl (12.0f, 50.0f, true);
@@ -425,6 +438,70 @@ TEST_CASE ("重さ: ステレオ 48 kHz を実時間の 20 倍以上の速さで
     const auto t0 = std::chrono::steady_clock::now();
     pl.run (x);
     const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
-    INFO ("実時間の " << 10.0 / seconds << " 倍");
-    CHECK (10.0 / seconds >= 20.0);
+    std::cout << "HOMURA Saturator の処理の速さ: 実時間の " << 10.0 / seconds << " 倍 (基準は 20 倍以上)" << std::endl;
+    if (std::getenv ("HOMURA_CHECK_SPEED") != nullptr)
+        CHECK (10.0 / seconds >= 20.0);
+}
+
+TEST_CASE ("バイパス中も、報告した遅延と同じだけ遅らせる")
+{
+    initialiseJuce();
+    Plugin pl (12.0f, 50.0f, true);
+    juce::AudioBuffer<float> buffer (2, blockSize);
+    juce::MidiBuffer midi;
+    buffer.clear();
+    buffer.setSample (0, 100, 1.0f);
+    buffer.setSample (1, 100, 1.0f);
+    pl.p.processBlockBypassed (buffer, midi);
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        CHECK (buffer.getSample (ch, 100 + pl.latency()) == Catch::Approx (1.0f));
+        CHECK (buffer.getSample (ch, 100) == Catch::Approx (0.0f));
+    }
+}
+
+TEST_CASE ("LINK: 左右が逆相の素材でも、音量をそろえる (倍率が振り切れない)")
+{
+    initialiseJuce();
+    Plugin pl (12.0f, 100.0f, true);
+    const size_t length = static_cast<size_t> (8 * sr), from = static_cast<size_t> (3 * sr);
+    const auto x = program (-18.0, length);
+    std::vector<float> left (x.size()), right (x.size());
+    juce::AudioBuffer<float> buffer (2, blockSize);
+    juce::MidiBuffer midi;
+    for (size_t start = 0; start < x.size(); start += blockSize)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            buffer.setSample (0, i, x[start + static_cast<size_t> (i)]);
+            buffer.setSample (1, i, -x[start + static_cast<size_t> (i)]);
+        }
+        pl.p.processBlock (buffer, midi);
+        for (int i = 0; i < blockSize; ++i)
+        {
+            left[start + static_cast<size_t> (i)] = buffer.getSample (0, i);
+            right[start + static_cast<size_t> (i)] = buffer.getSample (1, i);
+        }
+    }
+    std::vector<float> negated (x.size());
+    for (size_t i = 0; i < x.size(); ++i)
+        negated[i] = -x[i];
+    const double diffL = loudnessDb (left, from) - loudnessDb (x, from), diffR = loudnessDb (right, from) - loudnessDb (negated, from);
+    INFO ("左 " << diffL << " dB, 右 " << diffR << " dB");
+    CHECK (std::abs (diffL) <= 1.0);
+    CHECK (std::abs (diffR) <= 1.0);
+}
+
+TEST_CASE ("パラメータの文字入力で \"nan\" を入れても、有限の値 (初期値) になる")
+{
+    initialiseJuce();
+    Plugin pl (6.0f, 50.0f, true);
+    for (const char* id : {homura::param::drive, homura::param::character, homura::param::outputGain})
+    {
+        auto* prm = pl.p.parameters.getParameter (id);
+        const float v = prm->getValueForText ("nan");
+        INFO (id << ": " << v);
+        CHECK (std::isfinite (v));
+        CHECK (v == Catch::Approx (prm->getDefaultValue()));
+    }
 }
