@@ -25,9 +25,23 @@ jobs:
       run:
         shell: bash
     steps:
+      # 差分を取るので履歴も取る (リポジトリに依存のソースは入っていないので小さい)
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      # 差分のあるプラグインだけをビルド・テストする (#39)。決め方は scripts/changed-plugins.sh。
+      # PR は、チェックアウトした merge commit の第 1 親 (base) との差分。master への push は、push の前の head との差分。
+      # ジョブは飛ばさない (review-pr スキルが check の結果を待つ)。ビルドするものが無ければ、後の手順を飛ばして成功にする
+      - name: Decide plugins
+        id: plugins
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          plugins=$(bash scripts/changed-plugins.sh "$BASE" HEAD)
+          echo "plugins=${plugins}" >> "$GITHUB_OUTPUT"
+          if [ -n "$plugins" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "build=false" >> "$GITHUB_OUTPUT"; fi
 
       # キャッシュ (依存のソース・コンパイル結果) は master への push のときだけ保存し、PR の実行は読むだけにする (#5)。
       # PR の実行は master のキャッシュを読める (GitHub の仕様)。PR ごとに保存すると、リポジトリあたりの容量の上限を
@@ -36,6 +50,7 @@ jobs:
       # 依存 (JUCE・Catch2) のソース。版は cmake/Dependencies.cmake で決まるので、そのファイルをキーにする。
       # 置き場は cmake/Dependencies.cmake の既定 (メインの checkout の .deps/)
       - name: Restore dependency sources
+        if: steps.plugins.outputs.build == 'true'
         id: deps
         uses: actions/cache/restore@v6
         with:
@@ -44,6 +59,7 @@ jobs:
 
       # コンパイル結果のキャッシュ。Windows で安定して使えるのは sccache のほう (ccache-action の README)
       - name: Set up sccache
+        if: steps.plugins.outputs.build == 'true'
         uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           variant: sccache
@@ -54,23 +70,29 @@ jobs:
       # コンパイラーの前に sccache を挟む CMAKE_<LANG>_COMPILER_LAUNCHER も使えない)。Ninja から cl.exe を呼ぶには、
       # Developer Command Prompt と同じ環境変数が要る
       - name: Set up MSVC environment
-        if: runner.os == 'Windows'
+        if: steps.plugins.outputs.build == 'true' && runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Configure
+        if: steps.plugins.outputs.build == 'true'
+        env:
+          PLUGINS: ${{ steps.plugins.outputs.plugins }}
         run: |
           args=(-DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
+          [ "$PLUGINS" != all ] && args+=("-DSKP_PLUGINS=${PLUGINS}")
           [ "$RUNNER_OS" = Windows ] && args+=(-G Ninja)
           cmake --preset check "${args[@]}"
 
       - name: Build
+        if: steps.plugins.outputs.build == 'true'
         run: cmake --build --preset check --parallel 4
 
       - name: Test
+        if: steps.plugins.outputs.build == 'true'
         run: ctest --preset check
 
       - name: Save dependency sources
-        if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+        if: steps.plugins.outputs.build == 'true' && github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: .deps

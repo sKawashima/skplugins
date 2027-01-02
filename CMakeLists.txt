@@ -46,9 +46,21 @@ endif()
 add_subdirectory(libs/skp_dsp)
 juce_add_module(libs/skp_ui ALIAS_NAMESPACE skp)
 
-# plugins/ 直下の、CMakeLists.txt を持つフォルダをすべてプラグインとして足す (登録の手間を無くす)
+# plugins/ 直下の、CMakeLists.txt を持つフォルダをすべてプラグインとして足す (登録の手間を無くす)。
+# SKP_PLUGINS にフォルダ名を ; 区切りで渡すと、そのプラグインだけを足す。CI が、差分のあるプラグインだけを
+# ビルド・テストするのに使う (scripts/changed-plugins.sh)。空なら全部
+set(SKP_PLUGINS "" CACHE STRING "ビルドするプラグインのフォルダ名 (; 区切り)。空なら全部")
+foreach(plugin_name IN LISTS SKP_PLUGINS)
+	if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/plugins/${plugin_name}/CMakeLists.txt")
+		message(FATAL_ERROR "SKP_PLUGINS のプラグインがありません: '${plugin_name}'")
+	endif()
+endforeach()
 file(GLOB plugin_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/plugins/*/CMakeLists.txt")
 foreach(plugin_list IN LISTS plugin_lists)
 	get_filename_component(plugin_dir "${plugin_list}" DIRECTORY)
+	get_filename_component(plugin_name "${plugin_dir}" NAME)
+	if(SKP_PLUGINS AND NOT plugin_name IN_LIST SKP_PLUGINS)
+		continue()
+	endif()
 	add_subdirectory("${plugin_dir}")
 endforeach()
