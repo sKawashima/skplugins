@@ -418,3 +418,39 @@ TEST_CASE ("モノ入力 → ステレオで、両方のチャンネルに残響
     CHECK (e[0] > 1.0e-6);
     CHECK (e[1] > 1.0e-6);
 }
+
+TEST_CASE ("prepareToPlay をもう一度呼ばれても、選んでいる性格の部屋のまま鳴る", "[character]")
+{
+    // 同じ天気で Character だけを変えた 2 つを、prepareToPlay を 2 回呼んでから鳴らし、音が違うことを見る
+    auto render = [] (int character)
+    {
+        auto p = makePlugin();
+        p->applyWeather (findWeather ("Kogarashi"));
+        setParam (*p, param::mix, 100.0f);
+        setParam (*p, param::character, static_cast<float> (character));
+        run (*p, 0.1);
+        p->prepareToPlay (sr, blockSize);
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::MidiBuffer midi;
+        std::vector<float> out;
+        for (int b = 0; b < 40; ++b)
+        {
+            buffer.clear();
+            if (b == 0)
+                buffer.setSample (0, 0, 1.0f);
+            p->processBlock (buffer, midi);
+            for (int i = 0; i < blockSize; ++i)
+                out.push_back (buffer.getSample (0, i));
+        }
+        return out;
+    };
+    const auto close = render (0), wide = render (1), drift = render (2);
+    double dCloseWide = 0.0, dDriftWide = 0.0;
+    for (size_t i = 0; i < close.size(); ++i)
+    {
+        dCloseWide += std::abs (close[i] - wide[i]);
+        dDriftWide += std::abs (drift[i] - wide[i]);
+    }
+    CHECK (dCloseWide > 1.0e-2);
+    CHECK (dDriftWide > 1.0e-2);
+}

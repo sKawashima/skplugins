@@ -60,6 +60,9 @@ public:
             for (auto& a : ch)
                 a.prepare (static_cast<int> (sr * 0.02 * maxSizeScale) + 4);
         fdn.prepare (sr);
+        // fdn.prepare は部屋を Wide に戻すので、次の update で今の性格を必ず選び直す
+        prepared = false;
+        predelayStarted = false;
         reset();
     }
 
@@ -85,15 +88,23 @@ public:
         inputHold = 0.0f;
     }
 
-    void update (const EngineSettings& s) noexcept
+    /** numSamples: この設定で処理するサンプルの数。Predelay の時間は、このあいだに 1 サンプルごとに目標へ移す */
+    void update (const EngineSettings& s, int numSamples) noexcept
     {
         if (s.character != settings.character || ! prepared)
             fdn.setCharacter (s.character);
         prepared = true;
         settings = s;
 
-        // Predelay: 0 のときもくり返しのループが 1 サンプル以上になるようにする
-        predelaySamples = static_cast<float> (std::max (1.0, s.predelaySeconds * sampleRate));
+        // Predelay: 0 のときもくり返しのループが 1 サンプル以上になるようにする。
+        // 読み出しの位置が区切りごとに跳ぶとプチッと鳴るので、区切りのあいだで 1 サンプルずつ目標へ近づける
+        const float target = static_cast<float> (std::max (1.0, s.predelaySeconds * sampleRate));
+        if (! predelayStarted)
+        {
+            predelaySamples = target;
+            predelayStarted = true;
+        }
+        predelayStep = (target - predelaySamples) / static_cast<float> (std::max (1, numSamples));
 
         // 入口の拡散 (ステレオで長さを変える)
         static constexpr std::array<float, numDiffusers> diffMs{4.7f, 3.6f, 12.7f, 9.3f};
@@ -129,6 +140,7 @@ public:
     void process (float inL, float inR, float& wetL, float& wetR) noexcept
     {
         // ---- Predelay と、そのくり返し (Feedback) ----
+        predelaySamples += predelayStep;
         const float pdL = predelayLines[0].read (predelaySamples - 1.0f);
         const float pdR = predelayLines[1].read (predelaySamples - 1.0f);
         // 戻りのリミッター: くり返しが 0 dBFS を超えそうなときだけ、戻す量を下げる (Feedback 100 % でも鳴り続けて発散しない)
@@ -140,12 +152,9 @@ public:
         predelayLines[1].push (inR + fb * pdR);
 
         // ---- Deep: 1 オクターブ下を、残響の入口で足す (ループの中だと下がり続けるので入口) ----
-        float xL = pdL, xR = pdR;
-        if (settings.deep > 0.0005f)
-        {
-            xL += deepShifters[0].process (pdL) * settings.deep;
-            xR += deepShifters[1].process (pdR) * settings.deep;
-        }
+        // 使っていないあいだも遅延線には入れ続ける (止めると、次に上げたときに昔の音が鳴る)
+        const float xL0 = deepShifters[0].process (pdL), xR0 = deepShifters[1].process (pdR);
+        float xL = pdL + xL0 * settings.deep, xR = pdR + xR0 * settings.deep;
 
         // ---- 形のための入力の大きさ (Reverse / Gated のきっかけ) ----
         const float level = std::max (std::abs (xL), std::abs (xR));
@@ -261,6 +270,8 @@ private:
     skp::dsp::BiquadCoefficients lowCut, highCut;
     std::array<skp::dsp::BiquadState, 2> lowCutState, highCutState;
     float predelaySamples = 1.0f;
+    float predelayStep = 0.0f;
+    bool predelayStarted = false;
     float diffusionGain = 0.5f;
     float limiterGain = 1.0f;
     float envelope = 0.0f;

@@ -93,6 +93,7 @@ private:
     std::array<juce::SmoothedValue<float>, sora::param::numKnobs> smoothed;
     juce::SmoothedValue<float> mixSmoothed;
     juce::SmoothedValue<double> predelaySmoothed;
+    bool predelayNeedsReset = true;
 
     std::atomic<int> weather{-1};
     std::atomic<bool> weatherModified{false};

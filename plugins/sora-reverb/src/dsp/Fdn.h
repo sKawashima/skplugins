@@ -170,9 +170,8 @@ public:
         hadamard (v);
 
         // Shimmer: 残響を 1 オクターブ上げて、ループに戻す (くり返すほど上がっていく)
-        float sh = 0.0f;
-        if (settings.shimmer > 0.0005f)
-            sh = shimmerShifter.process (mono * 0.25f) * settings.shimmer * 0.5f;
+        // 使っていないあいだも遅延線には入れ続ける (止めると、次に上げたときに昔の音が鳴る)
+        const float sh = shimmerShifter.process (mono * 0.25f) * settings.shimmer * 0.5f;
 
         static constexpr std::array<float, numLines> inSign{1.0f, 1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f, -1.0f};
         static constexpr std::array<float, numLines> shSign{1.0f, -1.0f, 1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f};

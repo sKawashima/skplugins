@@ -4,6 +4,7 @@
 #include "Weathers.h"
 
 #include <cmath>
+#include <limits>
 
 namespace
 {
@@ -230,7 +231,8 @@ void SoraReverbProcessor::prepareToPlay (double sampleRate, int)
     mixSmoothed.reset (sampleRate, smoothingSeconds);
     mixSmoothed.setCurrentAndTargetValue (finiteOr (mixParam->load(), param::mixDefault) * 0.01f);
     predelaySmoothed.reset (chunkRate, predelaySmoothingSeconds);
-    predelaySmoothed.setCurrentAndTargetValue (readSettings (120.0).predelaySeconds);
+    // Sync のときの長さはホストのテンポで決まるので、最初の processBlock でその値から始める
+    predelayNeedsReset = true;
 }
 
 bool SoraReverbProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -257,8 +259,10 @@ sora::dsp::EngineSettings SoraReverbProcessor::readSettings (double bpm) const
 
 double SoraReverbProcessor::getTailLengthSeconds() const
 {
-    // 残響が消えるまでの目安: Predelay の上限 + Decay の上限 (Reverse では膨らむ長さの 3 倍 + 1 秒が内部の残響の長さ)
-    return param::maxSyncedPredelaySeconds + 20.0;
+    // Freeze と Feedback 100 % は鳴り続けるので、いつも「無限」と伝える (ユーザーが決めた。PR #51)。
+    // JUCE には尾の長さが変わったことをホストに知らせる手段が無く、ホストが問い合わせたときに返すだけなので、
+    // Freeze のあいだだけ無限にしても、問い合わせ直さないホストでは音が切れる
+    return std::numeric_limits<double>::infinity();
 }
 
 void SoraReverbProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -281,7 +285,13 @@ void SoraReverbProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     const auto base = readSettings (bpm);
     for (int k = 0; k < param::numKnobs; ++k)
         smoothed[static_cast<size_t> (k)].setTargetValue (finiteOr (getEffectiveKnob (k), param::knobs[static_cast<size_t> (k)].defaultValue));
-    predelaySmoothed.setTargetValue (base.predelaySeconds);
+    if (predelayNeedsReset)
+    {
+        predelaySmoothed.setCurrentAndTargetValue (base.predelaySeconds);
+        predelayNeedsReset = false;
+    }
+    else
+        predelaySmoothed.setTargetValue (base.predelaySeconds);
     mixSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, finiteOr (mixParam->load(), param::mixDefault) * 0.01f));
 
     auto* left = buffer.getWritePointer (0);
@@ -306,7 +316,7 @@ void SoraReverbProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         s.highCutHz = next (param::highCut);
         s.lowCutOn = s.lowCutHz > param::lowCutOffHz;
         s.highCutOn = s.highCutHz < param::highCutOffHz;
-        engine.update (s);
+        engine.update (s, n);
 
         for (int i = start; i < start + n; ++i)
         {
