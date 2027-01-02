@@ -40,7 +40,7 @@
 
 JUCE 9(AGPLv3 で利用)/ CMake 3.25+ / C++20 / Catch2(単体テスト)/ clang-format(`.clang-format`)
 
-- 検証コマンド: `bash scripts/check.sh`(configure → 全プラグインのビルド → 単体テスト。CI の `check` ジョブと同じ内容。Release でビルドし、OS のプラグインフォルダには触れない)
+- 検証コマンド: `bash scripts/check.sh`(configure → 全プラグインのビルド → 単体テスト。CI の `check` ジョブと同じ内容だが、CI は差分のあるプラグインだけをビルドする(`docs/architecture.md` の「CI のビルド」)。Release でビルドし、OS のプラグインフォルダには触れない)
 - 開発用のビルド: `cmake --preset dev && cmake --build --preset dev`(Debug。ビルド後に OS のプラグインフォルダへコピーするので、DAW から読める)
 - 依存(JUCE・Catch2)の版は `cmake/Dependencies.cmake` で固定する。取ってきたソースはメインの checkout の `.deps/<名前>-<版>`(gitignore 済)に置き、全 worktree で共有する。依存のビルドは共有せず、ビルドフォルダごとに分かれる
 - 新しいプラグインは `bash scripts/new-plugin.sh <フォルダ名> <クラス名の接頭辞> <PLUGIN_CODE> "<表示名>"` で `plugins/_template` から作る。`plugins/` 直下のフォルダは自動でビルド対象になる
