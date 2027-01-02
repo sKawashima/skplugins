@@ -93,8 +93,7 @@ void HomuraSaturatorEditor::timerCallback()
     readout.peak = displayPeak;
     readout.drive = skp::dsp::dbToGain (driveDb);
     readout.character = character;
-    readout.postGain = (link ? skp::dsp::saturation::linkGain (readout.drive, character) : 1.0)
-                       * skp::dsp::dbToGain (outputDb);
+    readout.postGain = (link ? static_cast<double> (owner.getLinkGain()) : 1.0) * skp::dsp::dbToGain (outputDb);
 
     spectrumView.update (owner.currentSampleRate.load());
     curveView.repaint();

@@ -41,34 +41,8 @@ inline double shape (double x, double character) noexcept
     return (1.0 - character) * analog (x) + character * tube (x);
 }
 
-/** 1 周期を何点で計算するか (LINK の補正量と倍音の計算) */
+/** 1 周期を何点で計算するか (倍音の計算) */
 inline constexpr int cycleSamples = 256;
-
-/**
-    LINK (自動補正) で掛けるゲイン。
-    基準のサイン波 (実効値 referenceRmsDb dBFS) を、drive 倍して曲線に通したときの実効値が、
-    元のサイン波と同じになるゲインを返す。直流はプラグインで取り除くので、平均を引いてから実効値を測る。
-    音に応じて動かさない固定の補正 (Issue #35 の決定)
-*/
-inline double linkGain (double drive, double character, double referenceRmsDb = -18.0) noexcept
-{
-    const double rms = std::pow (10.0, referenceRmsDb / 20.0);
-    const double amplitude = rms * std::numbers::sqrt2;
-    std::array<double, cycleSamples> y{};
-    double mean = 0.0;
-    for (int i = 0; i < cycleSamples; ++i)
-    {
-        const double x = amplitude * std::sin (2.0 * std::numbers::pi * i / cycleSamples);
-        y[static_cast<std::size_t> (i)] = shape (drive * x, character);
-        mean += y[static_cast<std::size_t> (i)];
-    }
-    mean /= cycleSamples;
-    double power = 0.0;
-    for (const double v : y)
-        power += (v - mean) * (v - mean);
-    const double outRms = std::sqrt (power / cycleSamples);
-    return outRms > 0.0 ? rms / outRms : 1.0;
-}
 
 /**
     波の頭がつぶれた量 (dB。画面の SAT)。

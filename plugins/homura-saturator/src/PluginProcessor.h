@@ -4,6 +4,7 @@
 #include <skp_core/skp_core.h>
 
 #include <skp/dsp/dc_blocker.h>
+#include <skp/dsp/loudness_match.h>
 
 #include <array>
 #include <atomic>
@@ -12,9 +13,11 @@
 
 /**
     HOMURA Saturator (Issue #35)。Drive で持ち上げた音を、Analog (トランジスタ・卓風) と Tube (真空管風) の曲線を
-    Character の割合で混ぜたものに通す。LINK が ON なら、Drive と Character から決まる固定の量だけ下げて、
-    基準の音 (-18 dBFS) の音量をそろえる。そのあとに Output。
-    歪みは 4 倍のオーバーサンプリングで計算し (FIR・整数の遅延)、遅延は DAW に報告する
+    Character の割合で混ぜたものに通す。LINK が ON なら、歪ませる前と後の聴こえる音量 (K 特性) を 1 秒の時定数で追い、
+    後を前にそろえる (素材の音量によらない)。そのあとに Output。
+    歪みは 8 倍のオーバーサンプリングで計算し (FIR・標準品質)、遅延は DAW に報告する。
+    高品質の FIR は遅延が半端で、JUCE が整数にするために足すフィルターが高域ほど遅延を縮めるので使わない
+    (原音と並べて混ぜると 10 kHz 以上が打ち消し合った)。標準品質の FIR は遅延がもとから整数
 */
 class HomuraSaturatorProcessor final : public juce::AudioProcessor
 {
@@ -62,6 +65,15 @@ public:
 
     std::atomic<double> currentSampleRate{44100.0};
 
+    /**
+        直流を取り除くフィルターの境目 (Hz)。5 Hz だと 30 Hz で -0.11 dB 下がり、音質評価の基準
+        (30 Hz〜20 kHz で ±0.1 dB) を外れるので 3 Hz にする (30 Hz で -0.04 dB)
+    */
+    static constexpr double dcCutoffHz = 3.0;
+
+    /** LINK が掛けている倍率 (LINK が OFF でも、ON にしたら掛ける倍率を追い続けている)。画面の曲線に使う */
+    float getLinkGain() const noexcept { return linkGain.load (std::memory_order_relaxed); }
+
     // ---- 画面の大きさ (プラグインの状態に保存する。Issue #35) ----
 
     static constexpr int defaultEditorWidth = 900, defaultEditorHeight = 480;
@@ -73,7 +85,7 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void processChunk (juce::dsp::AudioBlock<float> block);
 
-    static constexpr int oversamplingFactorLog2 = 2; // 4 倍
+    static constexpr int oversamplingFactorLog2 = 3; // 8 倍
     static constexpr int oversamplingFactor = 1 << oversamplingFactorLog2;
 
     std::atomic<float>* driveDb = nullptr;
@@ -88,13 +100,14 @@ private:
     // オーバーサンプリングしたレートで動かす (パラメータを変えたときのノイズを防ぐ)
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> driveGain{1.0f};
     juce::SmoothedValue<float> characterMix{0.5f};
-    juce::SmoothedValue<float> postGain{1.0f}; // LINK の補正 × Output
     /** 1 チャンクぶんの、サンプルごとのパラメータ (左右で同じ値を使うため、先に並べておく) */
-    std::vector<float> driveBuf, mixBuf, gainBuf;
+    std::vector<float> driveBuf, mixBuf;
 
-    /** LINK の補正量を計算し直すかどうかの判定用 (Drive と Character が変わったときだけ計算する) */
-    float lastDriveDb = -1.0f, lastCharacter = -1.0f;
-    double linkGainValue = 1.0;
+    // 元のレートで動かす
+    skp::dsp::LoudnessMatch loudnessMatch;            // LINK の倍率 (入力と出力の音量を追う)
+    juce::SmoothedValue<float> linkAmount{1.0f};      // LINK の ON / OFF を切り替えるときに、倍率をなめらかに入れる
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> outputGain{1.0f};
+    std::atomic<float> linkGain{1.0f};
 
     std::array<skp::dsp::DcBlocker, 2> dcBlockers;
 

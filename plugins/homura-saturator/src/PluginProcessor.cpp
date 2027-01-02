@@ -33,6 +33,8 @@ juce::String signedDbText (float v) { return (v > 0.0f ? "+" : "") + juce::Strin
 
 /** パラメータを変えたときに、新しい値へなめらかに移る時間 (秒) */
 constexpr double smoothingSeconds = 0.02;
+/** LINK が音量を追う時定数。短いと音の強弱で倍率が動き (0.3 秒で最大 3 dB)、長いと素材が変わったときの追従が遅れる (PR #37 の評価) */
+constexpr double linkTimeConstantSeconds = 1.0;
 } // namespace
 
 HomuraSaturatorProcessor::HomuraSaturatorProcessor()
@@ -72,16 +74,17 @@ void HomuraSaturatorProcessor::prepareToPlay (double sampleRate, int samplesPerB
     maxChunk = juce::jmax (1, samplesPerBlock);
     const auto numChannels = static_cast<size_t> (juce::jmax (1, getTotalNumOutputChannels()));
 
-    // FIR (位相がずれない) で、遅延を整数にする
+    // FIR (位相がずれない) の標準品質。遅延がもとから整数なので、JUCE は遅延を整数にするフィルターを足さない
+    constexpr bool maxQuality = false;
     oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
         numChannels, static_cast<size_t> (oversamplingFactorLog2),
-        juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
+        juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, maxQuality, true);
     oversampling->initProcessing (static_cast<size_t> (maxChunk));
     oversampling->reset();
     latency = juce::roundToInt (oversampling->getLatencyInSamples());
     referenceOversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-        1, static_cast<size_t> (oversamplingFactorLog2), juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true,
-        true);
+        1, static_cast<size_t> (oversamplingFactorLog2), juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple,
+        maxQuality, true);
     referenceOversampling->initProcessing (static_cast<size_t> (maxChunk));
     referenceOversampling->reset();
     setLatencySamples (latency);
@@ -89,24 +92,21 @@ void HomuraSaturatorProcessor::prepareToPlay (double sampleRate, int samplesPerB
     const double osRate = sampleRate * oversamplingFactor;
     driveGain.reset (osRate, smoothingSeconds);
     characterMix.reset (osRate, smoothingSeconds);
-    postGain.reset (osRate, smoothingSeconds);
-    lastDriveDb = lastCharacter = -1.0f;
-    const float d = driveDb->load(), c = character->load() * 0.01f;
-    linkGainValue = sat::linkGain (skp::dsp::dbToGain (d), c);
-    lastDriveDb = d;
-    lastCharacter = c;
-    driveGain.setCurrentAndTargetValue (skp::dsp::dbToGain (d));
-    characterMix.setCurrentAndTargetValue (c);
-    postGain.setCurrentAndTargetValue (static_cast<float> ((link->load() > 0.5f ? linkGainValue : 1.0))
-                                       * skp::dsp::dbToGain (outputDb->load()));
+    linkAmount.reset (sampleRate, smoothingSeconds);
+    outputGain.reset (sampleRate, smoothingSeconds);
+    driveGain.setCurrentAndTargetValue (skp::dsp::dbToGain (driveDb->load()));
+    characterMix.setCurrentAndTargetValue (character->load() * 0.01f);
+    linkAmount.setCurrentAndTargetValue (link->load() > 0.5f ? 1.0f : 0.0f);
+    outputGain.setCurrentAndTargetValue (skp::dsp::dbToGain (outputDb->load()));
+    loudnessMatch.prepare (sampleRate, linkTimeConstantSeconds);
+    linkGain.store (1.0f, std::memory_order_relaxed);
 
     const auto osChunk = static_cast<size_t> (maxChunk * oversamplingFactor);
     driveBuf.assign (osChunk, 1.0f);
     mixBuf.assign (osChunk, 0.5f);
-    gainBuf.assign (osChunk, 1.0f);
 
     for (auto& dc : dcBlockers)
-        dc.prepare (sampleRate);
+        dc.prepare (sampleRate, dcCutoffHz);
 
     monoInput.assign (static_cast<size_t> (maxChunk), 0.0f);
 }
@@ -127,18 +127,10 @@ void HomuraSaturatorProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     if (numSamples == 0 || numChannels == 0 || oversampling == nullptr || referenceOversampling == nullptr)
         return;
 
-    // LINK の補正量は、Drive と Character が変わったときだけ計算し直す (音に応じて動かさない固定の補正)
-    const float d = driveDb->load(), c = character->load() * 0.01f;
-    if (! juce::exactlyEqual (d, lastDriveDb) || ! juce::exactlyEqual (c, lastCharacter))
-    {
-        linkGainValue = sat::linkGain (skp::dsp::dbToGain (d), c);
-        lastDriveDb = d;
-        lastCharacter = c;
-    }
-    driveGain.setTargetValue (skp::dsp::dbToGain (d));
-    characterMix.setTargetValue (c);
-    postGain.setTargetValue (static_cast<float> ((link->load() > 0.5f ? linkGainValue : 1.0))
-                             * skp::dsp::dbToGain (outputDb->load()));
+    driveGain.setTargetValue (skp::dsp::dbToGain (driveDb->load()));
+    characterMix.setTargetValue (character->load() * 0.01f);
+    linkAmount.setTargetValue (link->load() > 0.5f ? 1.0f : 0.0f);
+    outputGain.setTargetValue (skp::dsp::dbToGain (outputDb->load()));
 
     // オーバーサンプリングは prepareToPlay で決めた長さまでしか扱えないので、それより長いブロックは分けて処理する
     juce::dsp::AudioBlock<float> whole (buffer.getArrayOfWritePointers(), static_cast<size_t> (numChannels),
@@ -173,14 +165,13 @@ void HomuraSaturatorProcessor::processChunk (juce::dsp::AudioBlock<float> block)
     if (peak > inputPeak.load (std::memory_order_relaxed))
         inputPeak.store (peak, std::memory_order_relaxed);
 
-    // 4 倍のレートで歪ませる。左右で同じパラメータを使うよう、サンプルごとの値を先に並べる
+    // 8 倍のレートで歪ませる。左右で同じパラメータを使うよう、サンプルごとの値を先に並べる
     auto up = oversampling->processSamplesUp (block);
     const int osLen = static_cast<int> (up.getNumSamples());
     for (int j = 0; j < osLen; ++j)
     {
         driveBuf[static_cast<size_t> (j)] = driveGain.getNextValue();
         mixBuf[static_cast<size_t> (j)] = characterMix.getNextValue();
-        gainBuf[static_cast<size_t> (j)] = postGain.getNextValue();
     }
     for (int ch = 0; ch < numChannels; ++ch)
     {
@@ -188,7 +179,7 @@ void HomuraSaturatorProcessor::processChunk (juce::dsp::AudioBlock<float> block)
         for (int j = 0; j < osLen; ++j)
         {
             const auto k = static_cast<size_t> (j);
-            x[j] = static_cast<float> (sat::shape (driveBuf[k] * x[j], mixBuf[k])) * gainBuf[k];
+            x[j] = static_cast<float> (sat::shape (driveBuf[k] * x[j], mixBuf[k]));
         }
     }
     oversampling->processSamplesDown (block);
@@ -201,18 +192,28 @@ void HomuraSaturatorProcessor::processChunk (juce::dsp::AudioBlock<float> block)
         referenceOversampling->processSamplesDown (monoBlock);
     }
 
+    float lastLinkGain = 1.0f;
     for (int i = 0; i < len; ++i)
     {
+        const float in = monoInput[static_cast<size_t> (i)];
         float sum = 0.0f;
         for (int ch = 0; ch < numChannels; ++ch)
             sum += block.getSample (ch, i);
-        tap.pushSample ({monoInput[static_cast<size_t> (i)], sum * channelScale});
+        const float out = sum * channelScale;
+
+        // LINK: 歪ませる前 (時刻をそろえた入力) と後の音量を追い続け、ON のぶんだけ倍率を掛ける
+        lastLinkGain = loudnessMatch.process (in, out);
+        const float amount = linkAmount.getNextValue();
+        const float gain = (1.0f + amount * (lastLinkGain - 1.0f)) * outputGain.getNextValue();
+
+        tap.pushSample ({in, out * gain});
 
         // Tube の曲線は非対称なので直流が出る。表示用に渡したあとで取り除く
         // (取り除くフィルターは低域の位相を少し動かすので、入力との比べ方がずれないよう、渡すのは前の信号)
         for (int ch = 0; ch < numChannels; ++ch)
-            block.setSample (ch, i, dcBlockers[static_cast<size_t> (ch)].process (block.getSample (ch, i)));
+            block.setSample (ch, i, dcBlockers[static_cast<size_t> (ch)].process (block.getSample (ch, i) * gain));
     }
+    linkGain.store (lastLinkGain, std::memory_order_relaxed);
 }
 
 juce::AudioProcessorEditor* HomuraSaturatorProcessor::createEditor()

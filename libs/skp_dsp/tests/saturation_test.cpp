@@ -64,35 +64,6 @@ TEST_CASE ("倍音は Drive を上げるほど大きくなる")
     CHECK (mid[2] > low[2] + 10.0);
 }
 
-TEST_CASE ("LINK のゲインは、Drive 0 dB ではほぼ 1、Drive を上げると基準の音の実効値をそろえる")
-{
-    CHECK (sat::linkGain (1.0, 0.5) == Approx (1.0).epsilon (0.02));
-
-    for (const double db : {6.0, 12.0, 24.0})
-    {
-        for (const double c : {0.0, 0.5, 1.0})
-        {
-            const double drive = std::pow (10.0, db / 20.0);
-            const double g = sat::linkGain (drive, c);
-            CHECK (g < 1.0);
-
-            // 基準のサイン波 (-18 dBFS rms) を通した結果の実効値 (直流を除く) が、元と同じになる
-            const double amp = std::pow (10.0, -18.0 / 20.0) * std::sqrt (2.0);
-            const int n = 4096;
-            double mean = 0.0, power = 0.0;
-            for (int i = 0; i < n; ++i)
-                mean += sat::shape (drive * amp * std::sin (2.0 * 3.14159265358979 * i / n), c);
-            mean /= n;
-            for (int i = 0; i < n; ++i)
-            {
-                const double y = g * (sat::shape (drive * amp * std::sin (2.0 * 3.14159265358979 * i / n), c) - mean);
-                power += y * y;
-            }
-            CHECK (std::sqrt (power / n) == Approx (amp / std::sqrt (2.0)).epsilon (0.01));
-        }
-    }
-}
-
 TEST_CASE ("SAT は、つぶれていなければ 0 dB、Drive を上げるほど大きくなる")
 {
     CHECK (sat::squashDb (0.0, 4.0, 0.5) == 0.0);
