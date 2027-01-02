@@ -2,6 +2,7 @@
 
 #include "AnalyzerTap.h"
 #include "Parameters.h"
+#include "Solo.h"
 #include "UiState.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -44,6 +45,15 @@ public:
 
     nagi::AnalyzerTap preTap, postTap;
 
+    /**
+        ソロで聞くバンドの番号 (-1 = ソロしていない)。UI が書き、オーディオスレッドが読む。
+        パラメータにせず、状態にも保存しない (Issue #41)
+    */
+    std::atomic<int> soloBand{-1};
+
+    /** バンドの値を追従させる単位 (サンプル)。この長さごとに係数を作り直す */
+    static constexpr int subBlock = 32;
+
 private:
     /** 1 バンドの、オーディオスレッドだけが触る状態 */
     struct BandState
@@ -59,10 +69,47 @@ private:
         std::array<std::array<skp::dsp::BiquadState, skp::dsp::maxSections>, 2> filters{};
     };
 
+    /**
+        ソロの音の 1 系統。聞くバンドを移すときや段の組み方が変わるときは、もう 1 系統で新しいソロを
+        鳴らし始め、古いソロから直接クロスフェードする (あいだに EQ の音へ戻さない)
+    */
+    struct SoloVoice
+    {
+        /** 鳴らしているバンド (-1 = 無し) */
+        int band = -1;
+        skp::dsp::BandSettings settings;
+        nagi::core::SoloDesign design;
+        /** design を作ったときの settings。ゆっくりした変化の積み重ねも拾うよう、これと比べて作り直す */
+        skp::dsp::BandSettings designed;
+        /** ソロの音のうち、この系統の割合 (0〜1) */
+        float level = 0.0f;
+        std::array<std::array<skp::dsp::BiquadState, skp::dsp::maxSections>, 2> filters{};
+    };
+
+    /** ソロの、オーディオスレッドだけが触る状態 */
+    struct SoloState
+    {
+        std::array<SoloVoice, 2> voices;
+        /** 今聞かせたい系統 (voices の番号)。もう一方は鳴り終わるまで薄くしていく */
+        int current = 0;
+        // 0 = EQ の音、1 = ソロの音。ソロの入り切りをクロスフェードでつなぐ
+        float mix = 0.0f;
+    };
+
     void updateBand (BandState&, const nagi::BandParamPointers&, int numSamples);
     void resetBand (BandState&, const nagi::BandParamPointers&);
+    /** 聞くバンドの設定 (有限でない値は fallback の値のまま) */
+    skp::dsp::BandSettings soloTarget (int band, const skp::dsp::BandSettings& fallback) const noexcept;
+    /** 系統を、バンドの目標の値にそろえて鳴らし始める */
+    void startVoice (SoloVoice&, int band, float level);
+    void updateVoice (SoloVoice&, int numSamples);
+    using DryBlock = std::array<std::array<float, subBlock>, 2>;
+    /** バンドを掛けたあとの音を、ソロの音にクロスフェードで差し替える (sub-block 1 つ分) */
+    void processSolo (juce::AudioBuffer<float>&, const DryBlock& dry, int start, int n, int numChannels,
+                      float fadeStep);
 
     std::array<BandState, nagi::maxBands> bands;
+    SoloState solo;
     std::atomic<float>* outputGainDb = nullptr;
     juce::SmoothedValue<float> outputGain;
     double currentSampleRate = 0.0;
