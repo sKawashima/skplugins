@@ -38,7 +38,7 @@ details summary { cursor:pointer; color:var(--text-secondary); font-size:13px; }
 """
 
 JS = """
-document.querySelectorAll('.chart').forEach(function (c) {
+document.querySelectorAll('.chart[data-chart]').forEach(function (c) {
   var d = JSON.parse(c.dataset.chart), svg = c.querySelector('svg'), tip = c.querySelector('.tip'), line = svg.querySelector('.cross');
   svg.addEventListener('mousemove', function (e) {
     var r = svg.getBoundingClientRect(), mx = e.clientX - r.left, rows = [], cx = null;
@@ -164,6 +164,11 @@ def vals(a, b, key):
     return [va, vb, diff(va, vb)]
 
 
+def by_key(items, key):
+    """自作の行を、参照の行と同じキー (入力レベル・バーストの長さ・周波数など) で引けるようにする"""
+    return {key(v): v for v in items}
+
+
 def section_html(name, sa, sb, names):
     two = sb is not None
     cols = lambda label: [f"{label} {names[0]}", f"{label} {names[1]}", f"{label} 差"] if two else [label]  # noqa: E731
@@ -172,25 +177,27 @@ def section_html(name, sa, sb, names):
     ser = lambda f: [(names[0], f(sa))] + ([(names[1], f(sb))] if two else [])  # noqa: E731
     if kind == "steps":
         out.append(line_chart("静的な GR", ser(lambda s: [(p["in_dbfs"], p["gr_db"]) for p in s["points"]]), "入力 (dBFS)", "GR (dB)"))
-        rows = [[p["in_dbfs"]] + vals(p, sb["points"][i] if two else None, "gr_db") for i, p in enumerate(sa["points"])]
+        mb = by_key(sb["points"], lambda v: v["in_dbfs"]) if two else {}
+        rows = [[p["in_dbfs"]] + vals(p, mb.get(p["in_dbfs"], {}) if two else None, "gr_db") for p in sa["points"]]
         out.append(table(["入力 (dBFS)"] + cols("GR (dB)"), rows))
     elif kind == "bursts":
         charts = []
-        for i, ba in enumerate(sa["bursts"]):
-            bb = sb["bursts"][i] if two else None
+        mb = by_key(sb["bursts"], lambda v: v["burst_sec"]) if two else {}
+        for ba in sa["bursts"]:
+            bb = mb.get(ba["burst_sec"])
 
             def env(bx):
                 e = bx["envelope"]
                 return [(round(j * e["dt_sec"] - e["burst_start_sec"], 4), v) for j, v in enumerate(e["gr_db"])]
 
-            charts.append(line_chart(f"GR の包絡線 (バースト {ba['burst_sec']} 秒)", [(names[0], env(ba))] + ([(names[1], env(bb))] if two else []),
+            charts.append(line_chart(f"GR の包絡線 (バースト {ba['burst_sec']} 秒)", [(names[0], env(ba))] + ([(names[1], env(bb) if bb else [])] if two else []),
                                      "バーストの始まりからの時間 (秒)", "GR (dB)", markers=False))
         out.append('<div class="grid">' + "".join(charts) + "</div>")
         keys = [("background_gr_db", "下地の GR (dB)"), ("peak_gr_db", "最大の GR (dB)"), ("attack_63_sec", "アタック 63% (秒)"),
                 ("release_half_sec", "リリース 1/2 (秒)"), ("release_tenth_sec", "リリース 1/10 (秒)")]
         rows = []
-        for i, ba in enumerate(sa["bursts"]):
-            bb = sb["bursts"][i] if two else None
+        for ba in sa["bursts"]:
+            bb = mb.get(ba["burst_sec"], {}) if two else None
             rows += [[ba["burst_sec"], label] + vals(ba, bb, k) for k, label in keys]
         out.append(table(["バースト (秒)", "項目"] + (list(names) + ["差"] if two else [names[0]]), rows, nd=3))
     elif kind == "tones":
@@ -198,12 +205,14 @@ def section_html(name, sa, sb, names):
         charts = [line_chart(f"THD ({lv} dBFS)", ser(lambda s, lv=lv: [(t["freq"], t["thd_pct"]) for t in s["tones"] if t["in_dbfs"] == lv]),
                              "周波数 (Hz)", "THD (%)", logx=True) for lv in levels]
         out.append('<div class="grid">' + "".join(charts) + "</div>")
-        rows = [[t["freq"], t["in_dbfs"]] + vals(t, sb["tones"][i] if two else None, "gain_db") + vals(t, sb["tones"][i] if two else None, "thd_pct")
-                for i, t in enumerate(sa["tones"])]
+        mb = by_key(sb["tones"], lambda v: (v["freq"], v["in_dbfs"])) if two else {}
+        rows = [[t["freq"], t["in_dbfs"]] + vals(t, mb.get((t["freq"], t["in_dbfs"]), {}) if two else None, "gain_db")
+                + vals(t, mb.get((t["freq"], t["in_dbfs"]), {}) if two else None, "thd_pct") for t in sa["tones"]]
         out.append(table(["周波数 (Hz)", "入力 (dBFS)"] + cols("ゲイン (dB)") + cols("THD (%)"), rows))
     elif kind == "noise":
         out.append(line_chart("周波数特性 (ピンクノイズ、1/3 オクターブ)", ser(lambda s: [(p["hz"], p["gain_db"]) for p in s["bands"]]), "周波数 (Hz)", "ゲイン (dB)", logx=True))
-        rows = [[p["hz"]] + vals(p, sb["bands"][i] if two else None, "gain_db") for i, p in enumerate(sa["bands"])]
+        mb = by_key(sb["bands"], lambda v: v["hz"]) if two else {}
+        rows = [[p["hz"]] + vals(p, mb.get(p["hz"], {}) if two else None, "gain_db") for p in sa["bands"]]
         out.append(f"<details><summary>表で見る</summary>{table(['周波数 (Hz)'] + cols('ゲイン (dB)'), rows)}</details>")
     elif kind == "music":
         keys = [("gain_db", "ゲイン (RMS, dB)"), ("out_rms_dbfs", "出力の RMS (dBFS)"), ("out_peak_dbfs", "出力のピーク (dBFS)"), ("out_crest_db", "出力のクレストファクター (dB)")]
@@ -221,7 +230,7 @@ def render_meta(r):
 
 def build(results, pairs, title="測定レポート"):
     body = [f"<h1>{esc(title)}</h1>",
-            '<p class="note">差は「右 − 左」(自作 − 参照)。GR は基準のゲイン (最初の階段のいちばん小さい段) からの差。'
+            '<p class="note">差は「右 − 左」(自作 − 参照)。行は入力レベル・周波数などの値で突き合わせ、片方にしか無い行は「—」にする。GR は基準のゲイン (最初の階段のいちばん小さい段) からの差。'
             "アタックは 5 ms の窓で測るので、1 ms 未満は分けられない。合否 (許容差) はまだ出していない。</p>"]
     for pair in pairs:
         names = pair.split("=") if "=" in pair else [pair]

@@ -134,6 +134,8 @@ def third_octave_centers(lo=25.0, hi=16000.0):
 def analyze_noise(x, y, sr, s, nfft=16384, skip_sec=1.0):
     """1/3 オクターブの帯域ごとに、出力と入力のパワーの比 (dB)。最初の skip_sec 秒は飛ばす"""
     a, b = int((s["start_sec"] + skip_sec) * sr), int((s["start_sec"] + s["length_sec"]) * sr)
+    if b - a <= nfft:
+        raise SystemExit(f"ERROR: noise の区間 {s['name']} が短すぎる ({skip_sec + nfft / sr:.2f} 秒より長くする)")
     win = np.hanning(nfft)
     px = py = 0
     for i in range(a, b - nfft, nfft // 2):
