@@ -8,11 +8,12 @@
 
 測るもの (区間は make_test_signals.py の timeline.json):
   static  1 kHz の階段の各段の終わり 0.5 秒で、入力と出力の RMS から出すゲイン (dB)
-  bursts  -30 dBFS の上に -6 dBFS を重ねたときの GR の動き。アタック (最大の GR の 63% に届く時間)、
-          バーストの終わりから GR が半分・1/10 に戻るまでの時間
-  hold    -12 dBFS を 20 秒続けてから落としたあとの、GR が半分・1/10 に戻るまでの時間
+  bursts  -30 dBFS の上に -6 dBFS を重ねたときの GR の動き。バーストの中の最大の GR、アタック (下地の GR から
+          最大の GR までの 63% に届く時間)、バーストの終わりから、下地の GR との差が半分・1/10 に戻るまでの時間
+  hold    -12 dBFS を 20 秒続けてから落としたあとの、下地の GR との差が半分・1/10 に戻るまでの時間
   thd     各正弦波の 2〜5 次の倍音の、基本波に対する大きさ (dB) と THD (%)
 GR は「その時点のゲイン − 圧縮されていない -40 dBFS のときのゲイン」。プラグインの遅延は相互相関で合わせる。
+下地の GR は、バースト (hold) の直前 0.2 秒の -30 dBFS でかかっている GR の平均。
 """
 
 import argparse
@@ -59,14 +60,24 @@ def gain_track(x, y, sr, t0, t1):
     return np.array(g)
 
 
-def release_times(gr, start_idx):
-    """start_idx からあと、GR (負の値) が半分・1/10 に戻る時間 (秒)"""
-    peak = gr[max(0, start_idx - 4) : start_idx + 1].min()
+def background_gr(gr, idx):
+    """idx の直前 0.2 秒の GR の平均 (下地の -30 dBFS でかかっている GR)"""
+    n = int(round(0.2 / WIN))
+    return float(gr[max(0, idx - n) : idx].mean())
+
+
+MIN_DEPTH_DB = 0.5  # 下地の GR よりこれだけ深くならなければ、アタック・リリースは測らない (null)
+
+
+def release_times(gr, start_idx, peak, bg):
+    """start_idx からあと、GR が peak から下地の GR (bg) へ、差の半分・1/10 まで戻る時間 (秒)"""
+    if peak > bg - MIN_DEPTH_DB:
+        return {"half": None, "tenth": None}
     out = {}
     for label, frac in (("half", 0.5), ("tenth", 0.1)):
-        idx = np.where(gr[start_idx:] > peak * frac)[0]
+        idx = np.where(gr[start_idx:] > bg + (peak - bg) * frac)[0]
         out[label] = round(float(idx[0]) * WIN, 4) if len(idx) else None
-    return round(float(peak), 2), out
+    return out
 
 
 def analyze(x, y, sr, tl):
@@ -93,20 +104,26 @@ def analyze(x, y, sr, tl):
     for d in (0.05, 0.2, 1.0, 4.0):
         g = gain_track(x, y, sr, t, t + 2.0 + d + 8.0)
         gr = g - base
-        on, off = int(2.0 / WIN), int((2.0 + d) / WIN)
-        peak = gr[on : off + 1].min()
-        hit = np.where(gr[on : off + 1] <= peak * 0.63)[0]
-        attack = round(float(hit[0]) * WIN, 4) if len(hit) else None
-        p, rel = release_times(gr, off)
-        bursts.append({"burst_sec": d, "peak_gr_db": p, "attack_63_sec": attack, "release_half_sec": rel["half"], "release_tenth_sec": rel["tenth"]})
+        # on はバーストの最初の窓、off はバーストが終わった直後の窓。浮動小数点の誤差で 1 窓ずれないよう round で出す
+        on, off = int(round(2.0 / WIN)), int(round((2.0 + d) / WIN))
+        bg = background_gr(gr, on)
+        peak = float(gr[on:off].min())
+        hit = np.where(gr[on:off] <= bg + (peak - bg) * 0.63)[0]
+        attack = round(float(hit[0]) * WIN, 4) if len(hit) and peak <= bg - MIN_DEPTH_DB else None
+        rel = release_times(gr, off, peak, bg)
+        bursts.append({"burst_sec": d, "background_gr_db": round(bg, 2), "peak_gr_db": round(peak, 2), "attack_63_sec": attack,
+                       "release_half_sec": rel["half"], "release_tenth_sec": rel["tenth"]})
         t += 2.0 + d + 8.0
     res["bursts"] = bursts
 
     s = sec["long_hold_1k"]
     g = gain_track(x, y, sr, s["start_sec"], s["start_sec"] + s["length_sec"])
     gr = g - base
-    p, rel = release_times(gr, int(22.0 / WIN))
-    res["hold"] = {"gr_at_end_db": p, "release_half_sec": rel["half"], "release_tenth_sec": rel["tenth"]}
+    on, off = int(round(2.0 / WIN)), int(round(22.0 / WIN))
+    bg = background_gr(gr, on)
+    end = float(gr[off - 5 : off].min())  # 落とす直前 25 ms の GR
+    rel = release_times(gr, off, end, bg)
+    res["hold"] = {"background_gr_db": round(bg, 2), "gr_at_end_db": round(end, 2), "release_half_sec": rel["half"], "release_tenth_sec": rel["tenth"]}
 
     s = sec["tones"]
     thd = []
