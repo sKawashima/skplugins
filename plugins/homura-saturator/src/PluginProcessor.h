@@ -26,9 +26,12 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override;
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using juce::AudioProcessor::processBlock;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using juce::AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -112,11 +115,15 @@ private:
     std::array<skp::dsp::DcBlocker, 2> dcBlockers;
 
     /**
-        表示用の入力を、歪ませずに同じオーバーサンプリングに通すもの。遅延だけでなく、元のレートに戻すときの
+        入力の写しを、歪ませずに同じオーバーサンプリングに通すもの (LINK と表示で出力と比べる)。遅延だけでなく、元のレートに戻すときの
         フィルターの削り方 (ナイキストの近くの高域) も出力とそろうので、入力と出力の差が歪みで生まれた成分だけになる
     */
     std::unique_ptr<juce::dsp::Oversampling<float>> referenceOversampling;
-    std::vector<float> monoInput; // 1 チャンクぶんの入力 (左右の平均)
+    juce::AudioBuffer<float> referenceInput; // 1 チャンクぶんの、歪ませない入力の写し (チャンネルごと)
+
+    /** バイパス中に、報告した遅延と同じだけ遅らせるもの */
+    std::array<std::vector<float>, 2> bypassDelay;
+    int bypassPosition = 0;
 
     std::atomic<float> inputPeak{0.0f};
 

@@ -69,3 +69,18 @@ TEST_CASE ("LoudnessMatch は、時定数 1 秒で追う", "[loudness]")
     const double decay = std::exp (-1.0);
     CHECK (g == Approx (1.0 / std::sqrt (decay + 0.25 * (1.0 - decay))).epsilon (0.01));
 }
+
+TEST_CASE ("LoudnessMatch は、チャンネルごとのパワーを足して比べる (逆相のステレオでも振り切れない)", "[loudness]")
+{
+    const double sr = 48000.0;
+    skp::dsp::LoudnessMatch m;
+    m.prepare (sr, 1.0);
+    float g = 1.0f;
+    for (int i = 0; i < static_cast<int> (8.0 * sr); ++i)
+    {
+        const float x = 0.25f * static_cast<float> (std::sin (2.0 * std::numbers::pi * 1000.0 * i / sr));
+        const float reference[] = {x, -x}, target[] = {x * 0.5f, -x * 0.5f};
+        g = m.process (reference, target, 2);
+    }
+    CHECK (g == Approx (2.0).epsilon (0.01));
+}
