@@ -120,7 +120,7 @@ int main (int argc, char** argv)
         Compressor c;
         c.setMode (mode);
         c.setReduction (static_cast<float> (std::atof (argv[3])));
-        c.setLink (std::atoi (argv[4]) != 0);
+        c.setMakeupDb (std::atoi (argv[4]) != 0 ? referenceReductionDb (mode, static_cast<float> (std::atof (argv[3]))) : 0.0f);
         c.setTransformer (std::atoi (argv[5]) != 0);
         c.setOutputDb (static_cast<float> (std::atof (argv[6])));
         c.prepare (fs);

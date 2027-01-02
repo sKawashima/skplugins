@@ -1,13 +1,14 @@
 #pragma once
 
 #include "core/Compressor.h"
+#include "core/LinkGain.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_dsp/juce_dsp.h>
 
 /**
     SHIME Comp (Issue #36)。2A / 3A / 76 / 76 All をモードで切り替えるコンプ。
-    操作は Reduction と Output だけ。Link がオンのあいだは、Reduction で沈む分だけ Output を自動で上げて音量を保つ。
+    操作は Reduction と Output だけ。Link がオンのあいだは、Reduction で沈む分だけ自動で持ち上げて音量を保つ (LinkGain)。
     処理は常に 2 倍のオーバーサンプリングで行い、その遅延を DAW に報告する
 */
 class ShimeCompProcessor final : public juce::AudioProcessor
@@ -46,6 +47,9 @@ public:
 
     juce::AudioProcessorValueTreeState parameters;
 
+    /** Link の切り替えを反映して、今の持ち上げ量 (dB) を返す。どのスレッドから呼んでもよい (確保・ロックをしない) */
+    float syncLinkMakeupDb() noexcept;
+
     /** VU に出す沈み量 (dB、0 以上)。ブロックの終わりの値 */
     std::atomic<float> gainReductionDb{0.0f};
 
@@ -63,6 +67,7 @@ private:
     std::atomic<float>* transformer = nullptr;
 
     shime::dsp::Compressor compressor;
+    shime::dsp::LinkGain linkGain;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
     int preparedChannels = 0, maxBlockSize = 1;
 

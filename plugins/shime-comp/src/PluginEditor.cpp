@@ -38,7 +38,7 @@ ShimeCompEditor::ShimeCompEditor (ShimeCompProcessor& p) : AudioProcessorEditor 
     outputKnob.note = [this]
     {
         const float m = linkMakeupDb();
-        return m >= 0.05f ? "Link +" + juce::String (m, 1) + " dB" : juce::String();
+        return std::abs (m) >= 0.05f ? "Link " + juce::String (m >= 0.0f ? "+" : "") + juce::String (m, 1) + " dB" : juce::String();
     };
 
     addAndMakeVisible (vu);
@@ -91,11 +91,7 @@ int ShimeCompEditor::currentMode() const
 
 float ShimeCompEditor::linkMakeupDb() const
 {
-    if (owner.parameters.getRawParameterValue (param::link)->load() < 0.5f)
-        return 0.0f;
-    return dsp::Compressor::linkMakeupDb (static_cast<dsp::Mode> (currentMode()),
-                                          owner.parameters.getRawParameterValue (param::reduction)->load(),
-                                          owner.parameters.getRawParameterValue (param::output)->load());
+    return owner.syncLinkMakeupDb();
 }
 
 void ShimeCompEditor::setParameter (const char* id, float value)
@@ -110,16 +106,8 @@ void ShimeCompEditor::setParameter (const char* id, float value)
 
 void ShimeCompEditor::toggleLink()
 {
+    // 持ち上げ量の引き継ぎは LinkGain がするので、ここでは Link だけを切り替える (前後で音量は変わらない)
     const bool on = owner.parameters.getRawParameterValue (param::link)->load() > 0.5f;
-    const float out = owner.parameters.getRawParameterValue (param::output)->load();
-    const auto mode = static_cast<dsp::Mode> (currentMode());
-    const float reduction = owner.parameters.getRawParameterValue (param::reduction)->load();
-
-    // オフにするとき: 自動で足していた分を Output に書き込む。オンにするとき: その分を Output から引く。
-    // どちらも、切り替えの前後で実際にかかる大きさ (Output + 自動の分) を変えない
-    const float newOut = on ? out + dsp::Compressor::linkMakeupDb (mode, reduction, out)
-                            : out - dsp::referenceReductionDb (mode, reduction);
-    setParameter (param::output, juce::jlimit (param::outputMinDb, param::outputMaxDb, newOut));
     setParameter (param::link, on ? 0.0f : 1.0f);
 }
 

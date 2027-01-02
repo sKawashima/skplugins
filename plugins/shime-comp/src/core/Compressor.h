@@ -18,16 +18,13 @@ namespace shime::dsp
              → Link の持ち上げ → トランス (オプション) → Output
 
     4 つのモードは常に入力で状態を進め、音色のフィルターも回しておく。切り替えた瞬間に、
-    前の音から途切れずにつながる。Link がオンのときは、0 VU の正弦波で沈む量 (referenceReductionDb) だけ持ち上げる
+    前の音から途切れずにつながる。Link の持ち上げ量は外 (LinkGain) で決めて、setMakeupDb で渡す
 */
 class Compressor
 {
 public:
     static constexpr double modeSwitchSeconds = 0.03;
     static constexpr double parameterSmoothingSeconds = 0.02;
-    /** Output (手で決めた値と Link の持ち上げを足したもの) の範囲 (Issue #36) */
-    static constexpr float outputMinDb = -18.0f, outputMaxDb = 18.0f;
-
     Compressor()
     {
         for (int m = 0; m < numModes; ++m)
@@ -71,23 +68,12 @@ public:
 
     void setMode (Mode m) noexcept { mode = m; }
     void setReduction (float r) noexcept { reduction = std::clamp (r, 0.0f, 100.0f); }
-    void setLink (bool on) noexcept { link = on; }
+    /** Link の持ち上げ量 (dB)。LinkGain::sync の値 */
+    void setMakeupDb (float db) noexcept { targetMakeup = db; }
     void setOutputDb (float db) noexcept { targetOutputDb = db; }
     void setTransformer (bool on) noexcept { transformer.setEnabled (on); }
 
     Mode getMode() const noexcept { return mode; }
-
-    /**
-        Link がオンのときに持ち上げる量 (dB)。今のモードと Reduction の、0 VU の正弦波で沈む量。
-        手で決めた Output に足した値が範囲を超えるときは、範囲に収まるところまでにする
-    */
-    float linkMakeupDb() const noexcept { return linkMakeupDb (mode, reduction, targetOutputDb); }
-
-    static float linkMakeupDb (Mode m, float reduction, float outputDb) noexcept
-    {
-        const float total = std::clamp (outputDb + referenceReductionDb (m, reduction), outputMinDb, outputMaxDb);
-        return std::max (0.0f, total - outputDb);
-    }
 
     /** 今の沈み量 (dB、0 以上)。鳴らしているモードの重みで混ぜた値 */
     float reductionDb() const noexcept { return grDb; }
@@ -139,15 +125,14 @@ public:
     }
 
 private:
-    float targetMakeupDb() const noexcept { return link ? linkMakeupDb() : 0.0f; }
+    float targetMakeupDb() const noexcept { return targetMakeup; }
 
     std::array<Voice, numModes> voices{};
     Transformer transformer;
     double fs = 48000.0;
     Mode mode = Mode::twoA;
     float reduction = 40.0f;
-    bool link = true;
-    float targetOutputDb = 0.0f;
+    float targetMakeup = 0.0f, targetOutputDb = 0.0f;
 
     float switchCoef = 0.0f, smoothCoef = 0.0f;
     std::array<float, numModes> weight{}, thresholdDb{};

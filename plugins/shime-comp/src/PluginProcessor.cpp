@@ -9,6 +9,9 @@ using namespace shime;
 
 const char* const editorWidthAttr = "editorWidth";
 const char* const editorHeightAttr = "editorHeight";
+// Link の持ち上げ量 (LinkGain::State)。パラメータではないので、状態の XML の属性に残す
+const char* const linkValueAttr = "linkGainDb";
+const char* const linkOnAttr = "linkGainOn";
 
 juce::ParameterID pid (const char* id) { return {id, param::version}; }
 
@@ -52,13 +55,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout ShimeCompProcessor::createPa
     return layout;
 }
 
+float ShimeCompProcessor::syncLinkMakeupDb() noexcept
+{
+    const auto m = static_cast<shime::dsp::Mode> (juce::jlimit (0, shime::dsp::numModes - 1, juce::roundToInt (mode->load())));
+    return linkGain.sync (link->load() > 0.5f, m, reduction->load());
+}
+
 void ShimeCompProcessor::applyParameters() noexcept
 {
     compressor.setMode (static_cast<shime::dsp::Mode> (juce::jlimit (0, shime::dsp::numModes - 1,
                                                                       juce::roundToInt (mode->load()))));
     compressor.setReduction (reduction->load());
     compressor.setOutputDb (output->load());
-    compressor.setLink (link->load() > 0.5f);
+    compressor.setMakeupDb (syncLinkMakeupDb());
     compressor.setTransformer (transformer->load() > 0.5f);
 }
 
@@ -142,6 +151,10 @@ void ShimeCompProcessor::getStateInformation (juce::MemoryBlock& destData)
             xml->setAttribute (editorWidthAttr, editorWidth);
             xml->setAttribute (editorHeightAttr, editorHeight);
         }
+        syncLinkMakeupDb();
+        const auto lg = linkGain.get();
+        xml->setAttribute (linkValueAttr, static_cast<double> (lg.value));
+        xml->setAttribute (linkOnAttr, lg.on != 0);
         copyXmlToBinary (*xml, destData);
     }
 }
@@ -157,9 +170,15 @@ void ShimeCompProcessor::setStateInformation (const void* data, int sizeInBytes)
         editorWidth = clampEditorWidth (xml->getIntAttribute (editorWidthAttr, defaultEditorWidth));
         editorHeight = juce::roundToInt (editorWidth * static_cast<double> (defaultEditorHeight) / defaultEditorWidth);
     }
+    const shime::dsp::LinkGain::State lg{static_cast<float> (xml->getDoubleAttribute (linkValueAttr, 0.0)),
+                                         xml->getBoolAttribute (linkOnAttr, true) ? 1u : 0u};
     xml->removeAttribute (editorWidthAttr);
     xml->removeAttribute (editorHeightAttr);
+    xml->removeAttribute (linkValueAttr);
+    xml->removeAttribute (linkOnAttr);
     parameters.replaceState (juce::ValueTree::fromXml (*xml));
+    // 保存した持ち上げ量をそのまま戻す (Link のパラメータと状態がそろっているので、切り替えとしては扱われない)
+    linkGain.set (lg);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

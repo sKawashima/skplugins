@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "Compressor.h"
+#include "LinkGain.h"
 #include "TestSignals.h"
 
 #include <algorithm>
@@ -26,7 +27,7 @@ Compressor make (const Settings& s)
     Compressor c;
     c.setMode (s.mode);
     c.setReduction (s.reduction);
-    c.setLink (s.link);
+    c.setMakeupDb (s.link ? referenceReductionDb (s.mode, s.reduction) : 0.0f);
     c.setOutputDb (s.outputDb);
     c.prepare (fs);
     return c;
@@ -69,11 +70,38 @@ TEST_CASE ("Link がオフなら、沈んだ分だけ音が小さくなり、Out
     CHECK (steadyGainDb ({Mode::twoA, 70.0f, false, 6.0f}, referenceLevelDb) == Catch::Approx (off + 6.0).margin (0.05));
 }
 
-TEST_CASE ("Link の持ち上げは、Output と足して +18 dB を超えない")
+TEST_CASE ("Link の持ち上げは、既定ではオンで 0 VU の沈み量と同じ")
 {
-    CHECK (Compressor::linkMakeupDb (Mode::twoA, 100.0f, 18.0f) == 0.0f);
-    CHECK (Compressor::linkMakeupDb (Mode::twoA, 100.0f, 10.0f) == Catch::Approx (8.0f));
-    CHECK (Compressor::linkMakeupDb (Mode::twoA, 60.0f, 0.0f) == Catch::Approx (referenceReductionDb (Mode::twoA, 60.0f)));
+    LinkGain g;
+    CHECK (g.sync (true, Mode::twoA, 60.0f) == Catch::Approx (referenceReductionDb (Mode::twoA, 60.0f)));
+    // 合計の上限で切らない (Output +18 と足して +18 dB を超えてよい)
+    CHECK (g.sync (true, Mode::twoA, 100.0f) == Catch::Approx (referenceReductionDb (Mode::twoA, 100.0f)));
+}
+
+TEST_CASE ("Link を切り替えても持ち上げ量は変わらず、オンのあいだだけ Reduction に連動する")
+{
+    LinkGain g;
+    const float at70 = g.sync (true, Mode::twoA, 70.0f);
+
+    // オフにしても同じ量を残し、オフのあいだは Reduction を動かしても変わらない
+    CHECK (g.sync (false, Mode::twoA, 70.0f) == Catch::Approx (at70));
+    CHECK (g.sync (false, Mode::twoA, 100.0f) == Catch::Approx (at70));
+
+    // オンに戻しても変わらず、そこから Reduction を動かした分だけ増減する
+    CHECK (g.sync (true, Mode::twoA, 100.0f) == Catch::Approx (at70));
+    const float moved = referenceReductionDb (Mode::twoA, 60.0f) - referenceReductionDb (Mode::twoA, 100.0f);
+    CHECK (g.sync (true, Mode::twoA, 60.0f) == Catch::Approx (at70 + moved).margin (1.0e-4));
+    CHECK (at70 + moved < 0.0f); // Reduction を下げると、持ち上げはマイナスにもなる
+}
+
+TEST_CASE ("保存した Link の状態を戻すと、同じ持ち上げ量になる")
+{
+    LinkGain a;
+    a.sync (true, Mode::threeA, 80.0f);
+    a.sync (false, Mode::threeA, 80.0f);
+    LinkGain b;
+    b.set (a.get());
+    CHECK (b.sync (false, Mode::twoA, 10.0f) == Catch::Approx (a.sync (false, Mode::twoA, 10.0f)));
 }
 
 TEST_CASE ("Reduction 0 では圧縮しない")

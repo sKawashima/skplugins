@@ -69,12 +69,14 @@ void Knob::paint (juce::Graphics& g)
     strokeArc (g, c, r, a0, a1, w);
     g.setColour (accent);
     strokeArc (g, c, r, start, at, w);
-    if (added > 0.0)
+    // Link の持ち上げはマイナスにもなる (Link をオンに戻したあとで Reduction を下げたとき)
+    const bool linked = std::abs (added) >= 0.05;
+    if (linked)
     {
         g.setColour (theme::link);
-        strokeArc (g, c, r, at, tip, w);
+        strokeArc (g, c, r, juce::jmin (at, tip), juce::jmax (at, tip), w);
     }
-    g.setColour (added > 0.0 ? theme::link : theme::ink);
+    g.setColour (linked ? theme::link : theme::ink);
     g.drawLine ({c.getPointOnCircumference (r - 14.0f * s, tip), c.getPointOnCircumference (r - 30.0f * s, tip)},
                 juce::jmax (2.0f, 3.0f * s));
 
