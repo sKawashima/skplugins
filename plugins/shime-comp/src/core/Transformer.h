@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -56,7 +57,9 @@ public:
     {
         const auto c = static_cast<size_t> (channel);
         flux[c] += (x - flux[c]) * lpCoef;
-        const float e = flux[c];
+        // 非線形の項は、磁束が 0 dBFS (±1) を超えたら頭打ちにする。Link で大きく持ち上げたあと (0 dBFS を大きく超える) でも、
+        // e³ が折り返して発散しないようにする (足す量は最大で cubic + hysteresis + asymmetry ≒ 0.13)
+        const float e = std::clamp (flux[c], -1.0f, 1.0f);
         const float sq = e * e;
         dc[c] += (sq - dc[c]) * dcCoef;
         const float added = -cubic * e * sq

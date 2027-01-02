@@ -71,3 +71,19 @@ TEST_CASE ("トランスがオフで切り替えも終わっていれば、音�
     const auto x = test::sine (50.0, -6.0, 0.1);
     CHECK (run (t, x) == x);
 }
+
+TEST_CASE ("0 dBFS を大きく超える入力でも、足す量は頭打ちになって発散しない")
+{
+    Transformer t;
+    t.prepare (test::sampleRate);
+    t.setEnabled (true);
+    t.reset();
+    double worst = 0.0;
+    for (const float x : test::sine (50.0, 30.0, 1.0)) // +30 dBFS (Link で大きく持ち上げたとき)
+    {
+        const float y = t.process (x, 0);
+        t.advance();
+        worst = std::max (worst, static_cast<double> (std::abs (y - x)));
+    }
+    CHECK (worst < 0.2);
+}
