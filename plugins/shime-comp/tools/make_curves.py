@@ -7,7 +7,8 @@
 使うのは 1 kHz の正弦波の階段 (level_steps_1k。-40〜0 dBFS、2 dB 刻み) のゲインだけ。
 - 閾値は、沈み量が 3 dB になる入力の大きさ (階段の間は線形補間)
 - 表 (閾値からの距離 → 沈み量) は、閾値が -38 dBFS より上の書き出しを、閾値をそろえて重ね、1 dB ごとの中央値をとる。
-  測れた範囲より浅いところは 0、深いところは最後の 8 dB の傾きで伸ばし、単調に増えるようにする
+  測れた範囲より浅いところは 0、深いところは最後の 8 dB の傾きで伸ばす。最後に 3 点でならし、
+  1 dB あたりの増え方を 0〜0.95 dB に収める (出力が入力に対して単調に増えるようにする)
 - 沈み量の基準 (0 dB) は、2A / 3A は Peak Reduction 0 の書き出しのゲイン、76 はその書き出し自身の -40〜-36 dBFS のゲイン
   (3 段が 0.05 dB 以内でそろうとき)。そろわない (そこでもかかる) 深い Input では、浅い 4 本の基準を Input の一次式で伸ばす
 - 2A の閾値 (Reduction 0, 5, …, 100) は、測れたものはそのまま。測れない深いもの (閾値が -38 dBFS 以下) は、
@@ -22,6 +23,7 @@ import numpy as np
 
 FIRST_DB, LAST_DB = -16, 60
 TARGET = 3.0
+MAX_SLOPE = 0.95  # 1 dB あたりの沈み量の増え方の上限 (比にして 20:1)
 
 
 def steps(analysis, name):
@@ -48,7 +50,13 @@ def build(entries):
     slope = (out[last] - out[last - 8]) / 8
     for i in range(last + 1, len(out)):
         out[i] = out[last] + slope * (i - last)
-    return np.maximum.accumulate(np.clip(out, 0, None))
+    # 奇数と偶数の dB の点は別の書き出しから来るので、中央値は 1 dB ごとにジグザグになる (傾きが 1 を超える段ができる)。
+    # 傾きが 1 を超えると、入力を上げると出力が下がり、フィードバック型の表 (GainCurve::feedbackForm) が作れない。
+    # 3 点でならして (2 dB 周期のジグザグはちょうど消える) から、1 dB あたりの増え方を 0〜MAX_SLOPE に収める
+    smooth = out.copy()
+    smooth[1:-1] = 0.25 * out[:-2] + 0.5 * out[1:-1] + 0.25 * out[2:]
+    steps_ = np.clip(np.diff(np.clip(smooth, 0, None)), 0.0, MAX_SLOPE)
+    return np.concatenate([[max(smooth[0], 0.0)], max(smooth[0], 0.0) + np.cumsum(steps_)])
 
 
 def optical(a, prefix, values):
@@ -136,7 +144,7 @@ inline constexpr int curvePoints = {n};
 /**
     モードごとの、閾値からの距離 (dB) に対する沈み量 (GR、dB)。閾値は、沈み量が 3 dB になる入力の大きさ。
     2A・3A は Peak Reduction を、76 は Input を変えた書き出しを、閾値をそろえて重ねた中央値。
-    測れた範囲より深いところは、最後の 8 dB の傾きで伸ばした
+    測れた範囲より深いところは、最後の 8 dB の傾きで伸ばした。3 点でならし、1 dB あたりの増え方を 0.95 dB までにした
 */
 {array("curve2A", c2a, "curvePoints")}{array("curve3A", c3a, "curvePoints")}{array("curve76", c76, "curvePoints")}{array("curve76All", c76all, "curvePoints")}
 /**

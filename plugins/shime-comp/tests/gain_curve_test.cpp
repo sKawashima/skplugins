@@ -54,3 +54,18 @@ TEST_CASE ("0 VU で 3 dB 未満しか沈めない Reduction では、どのモ�
             CHECK (thresholdFor (static_cast<Mode> (m), r) == threshold2A (r));
     }
 }
+
+TEST_CASE ("どの表も、入力を上げると出力が下がらない (フィードバック型の表を作れる)")
+{
+    // 1 dB あたりの沈み量の増え方が 1 未満 (GainCurve::feedbackForm の二分法の前提)
+    for (int m = 0; m < numModes; ++m)
+    {
+        const auto c = curveFor (static_cast<Mode> (m));
+        for (int i = 0; i + 1 < data::curvePoints; ++i)
+        {
+            const float d = data::curveFirstDb + static_cast<float> (i);
+            INFO ("mode " << m << " distance " << d);
+            CHECK (c.reductionDb (d + 1.0f) - c.reductionDb (d) < 1.0f);
+        }
+    }
+}
