@@ -14,10 +14,11 @@ m() { build/measure/venv/bin/python -I tools/measure/measure.py "$@"; }   # zsh 
 O=build/measure/shime-comp
 
 m signal --preset dynamics --out $O
-m render --config plugins/shime-comp/tools/references.json --signal $O/test-signal.wav --out $O/renders 2>/dev/null
+m render --config plugins/shime-comp/tools/references.json --signal $O/test-signal.wav --out $O/renders 2> >(grep -v '^objc\[' >&2)
 m analyze --timeline $O/timeline.json --out $O/analysis.json $O/renders/*.wav
 m report --analysis $O/analysis.json --out $O/report.html cla2a_pr60=<SHIME Comp の書き出しの名前> ...
 ```
 
+- render の標準エラーからは、Waves を読み込むと大量に出るクラスの重複の警告(`objc[...]` で始まる行。処理には支障がない)だけを除く。エラーはそのまま出る
 - `references.json` の `file` は WaveShell のパス。シェルの版(ファイル名)はインストールした Waves の版で変わるので、合わなければ書き換える
 - SHIME Comp 本体の書き出しの設定は、プラグイン本体の PR で足す
