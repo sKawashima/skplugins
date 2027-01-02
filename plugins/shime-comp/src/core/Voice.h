@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
+#include <mutex>
 #include <numbers>
 
 namespace shime::dsp
@@ -322,7 +324,46 @@ private:
         検出の値を、1 kHz の正弦波のピークと同じ目盛りにそろえる差 (dB) を求める。
         表 (CurveData.h) は正弦波のピークで測ったので、包絡線の追い方が変わっても閾値の意味が変わらないようにする
     */
+    /**
+        目盛りはサンプルレートと値 (VoiceParams) だけで決まる。インスタンスやモードの数だけ測り直すと
+        prepareToPlay が重くなるので、最近の結果を覚えておき、同じ条件なら使い回す。
+        prepare (オーディオスレッドではない) からしか呼ばないので、ロックしてよい
+    */
+    struct CalibrationEntry
+    {
+        double fs = 0.0;
+        VoiceParams params{};
+        std::array<float, numOffsets> offsets{};
+    };
+    static constexpr int calibrationCacheSize = 16;
+
+    static bool sameParams (const VoiceParams& a, const VoiceParams& b) noexcept
+    {
+        static_assert (sizeof (VoiceParams) % sizeof (float) == 0, "VoiceParams は float だけを並べる");
+        return std::memcmp (&a, &b, sizeof (VoiceParams)) == 0;
+    }
+
     void calibrate() noexcept
+    {
+        static std::mutex cacheLock;
+        static std::array<CalibrationEntry, calibrationCacheSize> cache{};
+        static int cacheNext = 0;
+        {
+            const std::lock_guard<std::mutex> lock (cacheLock);
+            for (const auto& e : cache)
+                if (e.fs == fs && sameParams (e.params, params))
+                {
+                    offsets = e.offsets;
+                    return;
+                }
+        }
+        measureOffsets();
+        const std::lock_guard<std::mutex> lock (cacheLock);
+        cache[static_cast<size_t> (cacheNext)] = {fs, params, offsets};
+        cacheNext = (cacheNext + 1) % calibrationCacheSize;
+    }
+
+    void measureOffsets() noexcept
     {
         const float savedThreshold = thresholdDb;
         calibrating = true;
@@ -336,7 +377,7 @@ private:
         {
             if (k > 0 && ! varies)
             {
-                offsets[static_cast<size_t> (k)] = offsets[0];
+                measured[static_cast<size_t> (k)] = measured[0];
                 continue;
             }
             offsets.fill (0.0f);
