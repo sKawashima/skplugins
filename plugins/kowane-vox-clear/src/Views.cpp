@@ -2,6 +2,8 @@
 
 #include "Theme.h"
 
+#include <skp_ui/skp_ui.h>
+
 #include <cmath>
 
 namespace kowane
@@ -21,9 +23,7 @@ float levelToFraction (float linear)
 /** 描いている大きさ (設計の大きさに対する倍率) */
 float scaleOf (const juce::Component& c)
 {
-    if (const auto* top = c.getTopLevelComponent())
-        return juce::jmax (0.5f, top->getWidth() / theme::designWidth);
-    return 1.0f;
+    return skp::ui::editorScale (c, theme::designWidth);
 }
 } // namespace
 
