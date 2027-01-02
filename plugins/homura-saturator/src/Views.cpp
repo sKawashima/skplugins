@@ -13,9 +13,12 @@ namespace sat = skp::dsp::saturation;
 
 float scaleOf (const juce::Component& c)
 {
-    if (const auto* top = c.getTopLevelComponent())
-        return juce::jmax (0.5f, top->getWidth() / theme::designWidth);
-    return 1.0f;
+    // エディターの幅から求める。一番外の部品は、VST3 でホストが表示の倍率 (Windows の 150% など) を掛けると
+    // その倍率ぶん広くなり、エディターの中ではすでに倍率が掛かっているので、文字や線が二重に大きくなる
+    const juce::Component* editor = c.findParentComponentOfClass<juce::AudioProcessorEditor>();
+    if (editor == nullptr)
+        editor = c.getTopLevelComponent();
+    return editor != nullptr ? juce::jmax (0.5f, editor->getWidth() / theme::designWidth) : 1.0f;
 }
 
 namespace

@@ -520,36 +520,34 @@ TEST_CASE ("入力に NaN や無限大が入っても、そのあとの出力は
     CHECK (finiteAfter);
 }
 
-TEST_CASE ("バイパスを切り替えても、前にバイパスしたときの音や、バイパス前の音が出ない")
+TEST_CASE ("バイパスを切り替えても、音が途切れない (続いている)")
 {
     initialiseJuce();
-    Plugin pl (12.0f, 50.0f, true);
+    // Drive 0 dB・LINK OFF なら、処理した音も遅らせた入力とほぼ同じなので、切り替えの前後で波がつながるはず。
+    // 途切れる (無音が入る・古い音が出る) と、サンプルどうしの差が、サイン波の最大の傾きよりずっと大きくなる
+    Plugin pl (0.0f, 50.0f, false);
+    const double amp = 0.25;
+    const auto x = sine (f1k, amp, static_cast<size_t> (blockSize * 40));
+    std::vector<float> y (x.size());
     juce::AudioBuffer<float> buffer (2, blockSize);
     juce::MidiBuffer midi;
-    const auto fill = [&] (float v) {
+    for (int b = 0; b < 40; ++b)
+    {
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < blockSize; ++i)
-                buffer.setSample (ch, i, v);
-    };
-    const auto peak = [&] { return buffer.getMagnitude (0, blockSize); };
-
-    for (int b = 0; b < 4; ++b)
-    {
-        fill (0.5f);
-        pl.p.processBlock (buffer, midi); // 音を流す
+                buffer.setSample (ch, i, x[static_cast<size_t> (b * blockSize + i)]);
+        const bool bypass = (b >= 12 && b < 20) || (b >= 28 && b < 30); // 2 回バイパスする
+        if (bypass)
+            pl.p.processBlockBypassed (buffer, midi);
+        else
+            pl.p.processBlock (buffer, midi);
+        for (int i = 0; i < blockSize; ++i)
+            y[static_cast<size_t> (b * blockSize + i)] = buffer.getSample (0, i);
     }
-    fill (0.0f);
-    pl.p.processBlockBypassed (buffer, midi); // バイパス (無音)
-    fill (0.0f);
-    pl.p.processBlock (buffer, midi); // 戻る (無音)
-    CHECK (peak() < 1.0e-6f);          // バイパス前の音がフィルターの履歴から出ない
-    fill (0.5f);
-    for (int b = 0; b < 4; ++b)
-    {
-        fill (0.5f);
-        pl.p.processBlock (buffer, midi);
-    }
-    fill (0.0f);
-    pl.p.processBlockBypassed (buffer, midi); // もう一度バイパス (無音)
-    CHECK (peak() < 1.0e-6f);                  // 前にバイパスしたときの末尾が頭に出ない
+    const double maxSlope = amp * 2.0 * pi * binHz (f1k) / sr; // サイン波の 1 サンプルあたりの最大の変化
+    double maxJump = 0.0;
+    for (size_t i = static_cast<size_t> (blockSize * 8); i + 1 < y.size(); ++i)
+        maxJump = std::max (maxJump, static_cast<double> (std::abs (y[i + 1] - y[i])));
+    INFO ("最大の変化 " << maxJump << " (サイン波の最大の傾き " << maxSlope << ")");
+    CHECK (maxJump <= maxSlope * 1.2);
 }

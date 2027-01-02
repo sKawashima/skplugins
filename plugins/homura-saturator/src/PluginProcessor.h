@@ -86,7 +86,10 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    void processActive (juce::AudioBuffer<float>& buffer);
     void processChunk (juce::dsp::AudioBlock<float> block);
+    /** バイパス用の遅延に入力を入れる。replace なら、buffer を遅らせた入力に置き換える */
+    void runBypassDelay (juce::AudioBuffer<float>& buffer, bool replace) noexcept;
 
     static constexpr int oversamplingFactorLog2 = 3; // 8 倍
     static constexpr int oversamplingFactor = 1 << oversamplingFactorLog2;
@@ -124,7 +127,7 @@ private:
     /** バイパス中に、報告した遅延と同じだけ遅らせるもの */
     std::array<std::vector<float>, 2> bypassDelay;
     int bypassPosition = 0;
-    bool bypassed = false; // 前のブロックがバイパスだったか (オーディオスレッドだけが触る)
+    juce::AudioBuffer<float> bypassScratch; // バイパス中に裏で処理を回すための作業場所
 
     std::atomic<float> inputPeak{0.0f};
 

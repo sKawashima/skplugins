@@ -123,6 +123,7 @@ void HomuraSaturatorProcessor::prepareToPlay (double sampleRate, int samplesPerB
     for (auto& d : bypassDelay)
         d.assign (static_cast<size_t> (juce::jmax (1, latency)), 0.0f);
     bypassPosition = 0;
+    bypassScratch.setSize (static_cast<int> (numChannels), maxChunk);
 }
 
 void HomuraSaturatorProcessor::reset()
@@ -141,16 +142,8 @@ void HomuraSaturatorProcessor::reset()
     bypassPosition = 0;
 }
 
-void HomuraSaturatorProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void HomuraSaturatorProcessor::runBypassDelay (juce::AudioBuffer<float>& buffer, bool replace) noexcept
 {
-    // バイパスに入ったブロックでは、前にバイパスしたときの末尾が頭に出ないよう、遅延の中身を消す
-    if (! bypassed)
-    {
-        for (auto& d : bypassDelay)
-            std::fill (d.begin(), d.end(), 0.0f);
-        bypassPosition = 0;
-        bypassed = true;
-    }
     const int numChannels = juce::jmin (buffer.getNumChannels(), static_cast<int> (bypassDelay.size()));
     if (latency <= 0 || bypassDelay[0].size() != static_cast<size_t> (latency))
         return;
@@ -164,7 +157,8 @@ void HomuraSaturatorProcessor::processBlockBypassed (juce::AudioBuffer<float>& b
         {
             const float delayed = line[static_cast<size_t> (position)];
             line[static_cast<size_t> (position)] = x[i];
-            x[i] = delayed;
+            if (replace)
+                x[i] = delayed;
             if (++position == latency)
                 position = 0;
         }
@@ -172,6 +166,23 @@ void HomuraSaturatorProcessor::processBlockBypassed (juce::AudioBuffer<float>& b
     bypassPosition = position;
 }
 
+void HomuraSaturatorProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    // バイパス中も、裏で同じ処理を回し続ける (結果は捨てる)。フィルターの履歴が今の音のまま保たれるので、
+    // バイパスを外したときに古い音や、履歴を消したぶんの無音 (クリック) が出ない
+    const int numChannels = juce::jmin (buffer.getNumChannels(), bypassScratch.getNumChannels());
+    for (int start = 0; start < buffer.getNumSamples(); start += bypassScratch.getNumSamples())
+    {
+        const int n = juce::jmin (bypassScratch.getNumSamples(), buffer.getNumSamples() - start);
+        for (int ch = 0; ch < numChannels; ++ch)
+            bypassScratch.copyFrom (ch, 0, buffer, ch, start, n);
+        juce::AudioBuffer<float> view (bypassScratch.getArrayOfWritePointers(), numChannels, n);
+        processActive (view);
+    }
+    // 音は、報告した遅延と同じだけ遅らせた入力にする。遅延には処理中も入力を入れ続けているので、入った瞬間から続いている
+    runBypassDelay (buffer, true);
+}
 bool HomuraSaturatorProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto& out = layouts.getMainOutputChannelSet();
@@ -183,21 +194,17 @@ bool HomuraSaturatorProcessor::isBusesLayoutSupported (const BusesLayout& layout
 void HomuraSaturatorProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
+    // バイパスに入った瞬間から遅らせた入力を出せるよう、処理中も遅延に入力を入れておく
+    runBypassDelay (buffer, false);
+    processActive (buffer);
+}
+
+void HomuraSaturatorProcessor::processActive (juce::AudioBuffer<float>& buffer)
+{
     const int numSamples = buffer.getNumSamples();
     const int numChannels = juce::jmin (getTotalNumOutputChannels(), buffer.getNumChannels(), 2);
     if (numSamples == 0 || numChannels == 0 || oversampling == nullptr || referenceOversampling == nullptr)
         return;
-
-    // バイパスから戻ったブロックでは、バイパス前の古い音がフィルターの履歴から出ないよう、履歴を消す
-    if (bypassed)
-    {
-        oversampling->reset();
-        referenceOversampling->reset();
-        for (auto& dc : dcBlockers)
-            dc.reset();
-        loudnessMatch.reset();
-        bypassed = false;
-    }
 
     driveGain.setTargetValue (skp::dsp::dbToGain (finiteOr (driveDb->load(), param::driveDefaultDb)));
     characterMix.setTargetValue (finiteOr (character->load(), param::characterDefault) * 0.01f);
