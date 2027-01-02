@@ -6,8 +6,6 @@
 
 namespace
 {
-/** バンドの値を追従させる単位 (サンプル)。この長さごとに係数を作り直す */
-constexpr int subBlock = 32;
 /** 値の追従の時定数 (秒) */
 constexpr double smoothingSeconds = 0.02;
 /** オン/オフ・追加・削除・種類の切り替えのクロスフェードの長さ (秒) */
@@ -19,6 +17,27 @@ bool structureDiffers (const skp::dsp::BandSettings& target, skp::dsp::BandType 
     using skp::dsp::BandType;
     const bool pass = target.type == BandType::highPass || target.type == BandType::lowPass;
     return target.type != type || (pass && target.sections != sections);
+}
+
+/** 値を目標に近づける。k は 1 回で縮める割合。周波数と Q は対数の目盛りで近づける */
+void approach (double& v, double target, double k, bool logScale) noexcept
+{
+    if (logScale)
+        v = std::exp (std::log (v) + (std::log (target) - std::log (v)) * k);
+    else
+        v += (target - v) * k;
+}
+
+/** 有限でない値・0 以下の周波数と Q は使わず、fallback の値のまま保つ */
+skp::dsp::BandSettings sanitise (skp::dsp::BandSettings s, const skp::dsp::BandSettings& fallback) noexcept
+{
+    if (!std::isfinite (s.freq) || s.freq <= 0.0)
+        s.freq = fallback.freq;
+    if (!std::isfinite (s.gainDb))
+        s.gainDb = fallback.gainDb;
+    if (!std::isfinite (s.q) || s.q <= 0.0)
+        s.q = fallback.q;
+    return s;
 }
 } // namespace
 
@@ -67,6 +86,7 @@ void NagiEqProcessor::prepareToPlay (double sampleRate, int)
         st.active = p.isUsed() && p.isOn();
         st.mix = st.active ? 1.0f : 0.0f;
     }
+    solo = {};
     outputGain.reset (sampleRate, 0.02);
     const float outDb = outputGainDb->load();
     outputGain.setCurrentAndTargetValue (skp::dsp::dbToGain (std::isfinite (outDb) ? outDb : 0.0f));
@@ -102,22 +122,91 @@ void NagiEqProcessor::updateBand (BandState& st, const nagi::BandParamPointers& 
     }
 
     const double k = 1.0 - std::exp (-numSamples / (smoothingSeconds * currentSampleRate));
-    const auto approach = [k] (double& v, double t, bool logScale)
-    {
-        if (logScale)
-            v = std::exp (std::log (v) + (std::log (t) - std::log (v)) * k);
-        else
-            v += (t - v) * k;
-    };
-
     const double oldFreq = st.freq, oldGain = st.gainDb, oldQ = st.q;
-    approach (st.freq, target.freq, true);
-    approach (st.gainDb, target.gainDb, false);
-    approach (st.q, target.q, true);
+    approach (st.freq, target.freq, k, true);
+    approach (st.gainDb, target.gainDb, k, false);
+    approach (st.q, target.q, k, true);
 
     if (std::abs (st.freq - oldFreq) > 1.0e-6 * st.freq || std::abs (st.gainDb - oldGain) > 1.0e-6 ||
         std::abs (st.q - oldQ) > 1.0e-6 * st.q)
         st.design = skp::dsp::designBand ({st.type, st.freq, st.gainDb, st.q, st.sections}, currentSampleRate);
+}
+
+skp::dsp::BandSettings NagiEqProcessor::soloTarget (int band) const noexcept
+{
+    return sanitise (bandParams[static_cast<size_t> (band)].settings(), solo.settings);
+}
+
+void NagiEqProcessor::startSolo (int band)
+{
+    solo.band = band;
+    if (band < 0)
+        return;
+    // 聞き始めは、目標の値にそろえてから鳴らす (クロスフェードで入るので、値の追従は要らない)
+    solo.settings = soloTarget (band);
+    solo.design = nagi::core::designSolo (solo.settings, currentSampleRate);
+    for (auto& ch : solo.filters)
+        for (auto& f : ch)
+            f.reset();
+}
+
+void NagiEqProcessor::updateSolo (int numSamples)
+{
+    const auto target = soloTarget (solo.band);
+    const double k = 1.0 - std::exp (-numSamples / (smoothingSeconds * currentSampleRate));
+    auto& s = solo.settings;
+    const double oldFreq = s.freq, oldGain = s.gainDb, oldQ = s.q;
+    approach (s.freq, target.freq, k, true);
+    approach (s.gainDb, target.gainDb, k, false);
+    approach (s.q, target.q, k, true);
+    if (std::abs (s.freq - oldFreq) > 1.0e-6 * s.freq || std::abs (s.gainDb - oldGain) > 1.0e-6 ||
+        std::abs (s.q - oldQ) > 1.0e-6 * s.q)
+        solo.design = nagi::core::designSolo (s, currentSampleRate);
+}
+
+void NagiEqProcessor::processSolo (juce::AudioBuffer<float>& buffer, const DryBlock& dry, int start, int n,
+                                   int numChannels, float fadeStep)
+{
+    int requested = soloBand.load();
+    if (requested < 0 || requested >= nagi::maxBands || !bandParams[static_cast<size_t> (requested)].isUsed())
+        requested = -1;
+
+    // 聞くバンドの切り替えと、段の組み方の切り替えは、ソロの音が出ていない間にする
+    if (solo.mix <= 0.0f)
+    {
+        if (requested != solo.band)
+            startSolo (requested);
+        else if (solo.band >= 0 && nagi::core::soloStructureDiffers (soloTarget (solo.band), solo.settings))
+            startSolo (solo.band);
+    }
+    const bool structureChanged =
+        solo.band >= 0 && nagi::core::soloStructureDiffers (soloTarget (solo.band), solo.settings);
+    const float targetMix = requested >= 0 && requested == solo.band && !structureChanged ? 1.0f : 0.0f;
+    if (solo.mix <= 0.0f && targetMix <= 0.0f)
+        return;
+
+    updateSolo (n);
+    const auto& d = solo.design;
+    const auto gain = static_cast<float> (d.gain);
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto* data = buffer.getWritePointer (ch, start);
+        const auto& in = dry[static_cast<size_t> (ch)];
+        auto& filters = solo.filters[static_cast<size_t> (ch)];
+        float mix = solo.mix;
+        for (int i = 0; i < n; ++i)
+        {
+            float y = in[static_cast<size_t> (i)];
+            for (int s = 0; s < d.filter.count; ++s)
+                y = filters[static_cast<size_t> (s)].process (d.filter.sections[static_cast<size_t> (s)], y);
+            y *= gain;
+
+            mix = targetMix > mix ? juce::jmin (targetMix, mix + fadeStep) : juce::jmax (targetMix, mix - fadeStep);
+            data[i] += mix * (y - data[i]);
+        }
+        if (ch == numChannels - 1)
+            solo.mix = mix;
+    }
 }
 
 void NagiEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -136,6 +225,11 @@ void NagiEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     for (int start = 0; start < numSamples; start += subBlock)
     {
         const int n = juce::jmin (subBlock, numSamples - start);
+
+        // ソロは EQ に入ってきた音から抜くので、バンドを掛ける前の音を取っておく
+        DryBlock dry;
+        for (int ch = 0; ch < numChannels; ++ch)
+            std::copy_n (buffer.getReadPointer (ch, start), n, dry[static_cast<size_t> (ch)].begin());
 
         for (int b = 0; b < nagi::maxBands; ++b)
         {
@@ -168,6 +262,8 @@ void NagiEqProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
                     st.mix = mix;
             }
         }
+
+        processSolo (buffer, dry, start, n, numChannels, fadeStep);
     }
 
     // 有限でない値 (文字入力の "nan" など) では、0 dB にする

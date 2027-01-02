@@ -2,6 +2,7 @@
 
 #include "AnalyzerTap.h"
 #include "Parameters.h"
+#include "Solo.h"
 #include "UiState.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -44,6 +45,15 @@ public:
 
     nagi::AnalyzerTap preTap, postTap;
 
+    /**
+        ソロで聞くバンドの番号 (-1 = ソロしていない)。UI が書き、オーディオスレッドが読む。
+        パラメータにせず、状態にも保存しない (Issue #41)
+    */
+    std::atomic<int> soloBand{-1};
+
+    /** バンドの値を追従させる単位 (サンプル)。この長さごとに係数を作り直す */
+    static constexpr int subBlock = 32;
+
 private:
     /** 1 バンドの、オーディオスレッドだけが触る状態 */
     struct BandState
@@ -59,10 +69,31 @@ private:
         std::array<std::array<skp::dsp::BiquadState, skp::dsp::maxSections>, 2> filters{};
     };
 
+    /** ソロの、オーディオスレッドだけが触る状態 */
+    struct SoloState
+    {
+        /** 今聞いているバンド (-1 = 無し) */
+        int band = -1;
+        skp::dsp::BandSettings settings;
+        // 0 = EQ の音、1 = ソロの音。ソロの入り切り・聞くバンドの切り替えをクロスフェードでつなぐ
+        float mix = 0.0f;
+        nagi::core::SoloDesign design;
+        std::array<std::array<skp::dsp::BiquadState, skp::dsp::maxSections>, 2> filters{};
+    };
+
     void updateBand (BandState&, const nagi::BandParamPointers&, int numSamples);
     void resetBand (BandState&, const nagi::BandParamPointers&);
+    /** 聞くバンドの設定 (有限でない値は今の値のまま) */
+    skp::dsp::BandSettings soloTarget (int band) const noexcept;
+    void startSolo (int band);
+    void updateSolo (int numSamples);
+    using DryBlock = std::array<std::array<float, subBlock>, 2>;
+    /** バンドを掛けたあとの音を、ソロの音にクロスフェードで差し替える (sub-block 1 つ分) */
+    void processSolo (juce::AudioBuffer<float>&, const DryBlock& dry, int start, int n, int numChannels,
+                      float fadeStep);
 
     std::array<BandState, nagi::maxBands> bands;
+    SoloState solo;
     std::atomic<float>* outputGainDb = nullptr;
     juce::SmoothedValue<float> outputGain;
     double currentSampleRate = 0.0;
