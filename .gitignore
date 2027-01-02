@@ -7,6 +7,10 @@ dist/
 # 依存 (JUCE / Catch2)。cmake/Dependencies.cmake がメインの checkout の直下に置き、worktree と共有する
 .deps/
 
+# Python (tools/measure など)
+__pycache__/
+*.pyc
+
 # IDE
 .idea/
 .vs/

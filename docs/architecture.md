@@ -18,8 +18,11 @@ skplugins/
 │   └── <プラグイン>/
 │       ├── CMakeLists.txt  skp_add_plugin() を呼ぶだけ
 │       ├── assets/         ロゴの SVG などの素材 (決め方は CLAUDE.md の「進め方」)
+│       ├── tools/          そのプラグインの測定の設定 (書き出す設定の一覧など)。ビルドの対象ではない
 │       └── src/            PluginProcessor / PluginEditor
 ├── scripts/                check.sh / new-plugin.sh / package.sh / changed-plugins.sh
+├── tools/
+│   └── measure/            効果を測る道具 (Python)。テスト信号・VST3 の書き出し・解析・比較レポート
 ├── docs/
 └── .claude/skills/         start-task / review-pr / sync-main / cleanup-worktrees
 ```
@@ -34,6 +37,8 @@ skplugins/
 | UI 部品(LookAndFeel、ノブ、メーターなど) | `libs/skp_ui` | あり | DAW で描画を確かめる(VST3 を手元のプラグインフォルダに入れる) |
 | ビルドの設定(会社名、フォーマット、版番号、コンパイルオプション) | `cmake/SkPlugin.cmake` | — | — |
 | そのプラグインだけのもの | `plugins/<プラグイン>/src` | あり | — |
+| 効果の測定の道具(テスト信号・書き出し・解析・比較レポート) | `tools/measure` | なし(Python。VST3 は pedalboard で読む) | 手元で流す。CI では流さない |
+| あるプラグインの測定の設定(書き出す設定の一覧・区間の並び) | `plugins/<プラグイン>/tools` | — | — |
 
 決め方:
 
