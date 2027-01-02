@@ -24,11 +24,10 @@ if [[ $base =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
 	exit 0
 fi
 
-files=$(git diff --name-only "$base" "$head")
-
 plugins=()
-while IFS= read -r file; do
-	[ -n "$file" ] || continue
+# --no-renames: 移したファイルは、移す前と後の両方のパスを出す (後だけだと、libs/ から移したときに見落とす)。
+# -z: 日本語などのパスを "..." で囲んだエスケープにせず、そのまま出す (core.quotePath の設定によらない)
+while IFS= read -r -d '' file; do
 	case $file in
 		libs/* | cmake/* | CMakeLists.txt | CMakePresets.json | .github/workflows/ci.yml | version.txt | scripts/changed-plugins.sh)
 			echo "共通部分が変わった (${file}) ので、全プラグインをビルドする" >&2
@@ -43,7 +42,7 @@ while IFS= read -r file; do
 			[[ " ${plugins[*]-} " == *" ${name} "* ]] || plugins+=("$name")
 			;;
 	esac
-done <<<"$files"
+done < <(git diff --name-only --no-renames -z "$base" "$head")
 
 if [ ${#plugins[@]} -eq 0 ]; then
 	echo "プラグインにも共通部分にも関わらない変更だけなので、ビルドしない" >&2

@@ -19,6 +19,42 @@ option(SKP_COPY_PLUGIN_AFTER_BUILD "ビルド後に、プラグインを OS の�
 set(SKP_PLUGIN_FORMATS VST3 AU)
 message(STATUS "skplugins: 出力フォーマット = ${SKP_PLUGIN_FORMATS} (AU は macOS のみ)")
 
+# PLUGIN_CODE と Bundle ID (ターゲット名の小文字) は、プラグイン間で重ならないこと。
+# 重なると、2 つのプラグインが同じ ID で配布される。大文字小文字だけの違いも重なりとして扱う
+function(_skp_claim_plugin_ids target plugin_code)
+	string(TOLOWER "${plugin_code}" plugin_code_lower)
+	string(TOLOWER "${target}" target_lower)
+	foreach(kind CODE TARGET)
+		if(kind STREQUAL CODE)
+			set(key "${plugin_code_lower}")
+			set(label "PLUGIN_CODE ${plugin_code}")
+		else()
+			set(key "${target_lower}")
+			set(label "ターゲット名 ${target}")
+		endif()
+		get_property(owner GLOBAL PROPERTY "SKP_PLUGIN_${kind}_${key}")
+		if(owner)
+			message(FATAL_ERROR "skp_add_plugin(${target}): ${label} は ${owner} と重なっている (大文字小文字の違いだけでも不可)")
+		endif()
+		set_property(GLOBAL PROPERTY "SKP_PLUGIN_${kind}_${key}" "${target}")
+	endforeach()
+endfunction()
+
+# SKP_PLUGINS で絞ってビルドしないプラグインも、ID の重なりは確かめる (CI で絞っても、全部をビルドする
+# release.yml で初めて重なりが見つかることの無いように)。CMakeLists.txt から skp_add_plugin の
+# ターゲット名と PLUGIN_CODE だけを読んで登録する
+function(skp_claim_plugin_ids_from list_file)
+	file(READ "${list_file}" content)
+	if(NOT content MATCHES "skp_add_plugin\\([ \t\r\n]*([A-Za-z0-9_]+)")
+		message(FATAL_ERROR "${list_file}: skp_add_plugin(<ターゲット名> ...) を読めない")
+	endif()
+	set(target "${CMAKE_MATCH_1}")
+	if(NOT content MATCHES "[ \t\r\n]PLUGIN_CODE[ \t\r\n]+([A-Za-z0-9_]+)")
+		message(FATAL_ERROR "${list_file}: PLUGIN_CODE を読めない")
+	endif()
+	_skp_claim_plugin_ids(${target} ${CMAKE_MATCH_1})
+endfunction()
+
 function(skp_add_plugin target)
 	cmake_parse_arguments(PARSE_ARGV 1 ARG "" "" "SOURCES")
 	if(NOT ARG_SOURCES)
@@ -39,24 +75,7 @@ function(skp_add_plugin target)
 		message(FATAL_ERROR "skp_add_plugin(${target}): PLUGIN_CODE は英字 4 文字にする: '${plugin_code}'")
 	endif()
 
-	# PLUGIN_CODE と Bundle ID (ターゲット名の小文字) は、プラグイン間で重ならないこと。
-	# 重なると、2 つのプラグインが同じ ID で配布される。大文字小文字だけの違いも重なりとして扱う
-	string(TOLOWER "${plugin_code}" plugin_code_lower)
-	string(TOLOWER "${target}" target_lower)
-	foreach(kind CODE TARGET)
-		if(kind STREQUAL CODE)
-			set(key "${plugin_code_lower}")
-			set(label "PLUGIN_CODE ${plugin_code}")
-		else()
-			set(key "${target_lower}")
-			set(label "ターゲット名 ${target}")
-		endif()
-		get_property(owner GLOBAL PROPERTY "SKP_PLUGIN_${kind}_${key}")
-		if(owner)
-			message(FATAL_ERROR "skp_add_plugin(${target}): ${label} は ${owner} と重なっている (大文字小文字の違いだけでも不可)")
-		endif()
-		set_property(GLOBAL PROPERTY "SKP_PLUGIN_${kind}_${key}" "${target}")
-	endforeach()
+	_skp_claim_plugin_ids(${target} ${plugin_code})
 
 	foreach(source IN LISTS ARG_SOURCES)
 		if(source MATCHES "^[A-Z0-9_]+$")

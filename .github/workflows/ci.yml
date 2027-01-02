@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# PR は新しい push が来たら前の実行を取り消す。master への push は取り消さない。master は push の前の head との
+# 差分だけをビルドするので、取り消すと、取り消した実行の差分がどこでもビルドされないまま残る (#39)
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # ジョブ名は check のままにする (review-pr スキルが、名前が check で始まるチェックを待つ)
