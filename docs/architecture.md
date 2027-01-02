@@ -76,6 +76,7 @@ CI(`.github/workflows/ci.yml` の `check`)は、手元の `bash scripts/check.sh
   - `plugins/<フォルダ>/` の変更 → そのプラグインだけ(`_template` も同じ扱い)
   - 共通部分(`libs/`・`cmake/`・ルートの `CMakeLists.txt`・`CMakePresets.json`・`.github/workflows/ci.yml`・`version.txt`・`scripts/changed-plugins.sh`)の変更、または base を読めないとき → 全プラグイン
   - どちらにも関わらない変更だけ(`docs/`・`.claude/` など)→ `check` ジョブは動かすが、configure・ビルド・テストを飛ばして成功にする(`review-pr` スキルが `check` を待つので、ジョブ自体は飛ばさない)
+  - master への push の実行は、コミットごとに別の concurrency のグループにし、取り消しも置き換えもさせない(取り消された実行の差分が、どこでもビルドされなくなるため)
   - 手元の `bash scripts/check.sh` は、いつも全プラグインをビルド・テストする
 - **Windows は Ninja でビルドする。** 手元の既定(Visual Studio のジェネレーター)は、ファイル単位の並列が効きにくく、コンパイル結果のキャッシュも挟めない。ジェネレーターは preset ではなく、ワークフローの configure で `-G Ninja` を渡して変える(手元には Ninja を要求しない)
 - **コンパイル結果を sccache でキャッシュする。** JUCE の版を変えないかぎり、JUCE 本体のコンパイルは前の実行の結果を使い回す。Release はリンク時最適化をするので、リンクの時間はキャッシュでは縮まない
