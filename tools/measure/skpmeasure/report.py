@@ -45,11 +45,19 @@ document.querySelectorAll('.chart').forEach(function (c) {
     d.series.forEach(function (s) {
       var best = null;
       s.pts.forEach(function (p) { if (best === null || Math.abs(p[2] - mx) < Math.abs(best[2] - mx)) best = p; });
-      if (best) { if (cx === null) cx = best[2]; rows.push('<div><i style="background:' + s.color + '"></i>' + s.label + ': ' + d.x + ' ' + best[0] + ', ' + d.y + ' ' + best[1] + '</div>'); }
+      if (best) {
+        if (cx === null) cx = best[2];
+        // 名前は書き出しの名前 (設定ファイル) から来るので、HTML として解釈させない
+        var row = document.createElement('div'), dot = document.createElement('i');
+        dot.style.background = s.color;
+        row.appendChild(dot);
+        row.appendChild(document.createTextNode(s.label + ': ' + d.x + ' ' + best[0] + ', ' + d.y + ' ' + best[1]));
+        rows.push(row);
+      }
     });
     if (cx === null) return;
     line.setAttribute('x1', cx); line.setAttribute('x2', cx); line.style.display = '';
-    tip.innerHTML = rows.join(''); tip.style.display = 'block';
+    tip.replaceChildren.apply(tip, rows); tip.style.display = 'block';
     tip.style.left = Math.min(mx + 14, r.width - tip.offsetWidth) + 'px'; tip.style.top = '28px';
   });
   svg.addEventListener('mouseleave', function () { tip.style.display = 'none'; line.style.display = 'none'; });
@@ -231,5 +239,5 @@ def build(results, pairs, title="測定レポート"):
                 body.append(f'<h3>{esc(sname)}</h3><p class="note">{esc(names[1])} にこの区間が無い</p>')
                 continue
             body.append(section_html(sname, sa, sb, names))
-    return (f'<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>{esc(title)}</title><style>{CSS}</style></head>'
+    return (f'<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)}</title><style>{CSS}</style></head>'
             f'<body><div class="viz-root">{"".join(body)}</div><script>{JS}</script></body></html>')
