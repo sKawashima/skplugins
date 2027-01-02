@@ -2,6 +2,8 @@
 
 #include "Theme.h"
 
+#include <skp_ui/skp_ui.h>
+
 #include <skp/dsp/saturation.h>
 
 #include <cmath>
@@ -13,12 +15,7 @@ namespace sat = skp::dsp::saturation;
 
 float scaleOf (const juce::Component& c)
 {
-    // エディターの幅から求める。一番外の部品は、VST3 でホストが表示の倍率 (Windows の 150% など) を掛けると
-    // その倍率ぶん広くなり、エディターの中ではすでに倍率が掛かっているので、文字や線が二重に大きくなる
-    const juce::Component* editor = c.findParentComponentOfClass<juce::AudioProcessorEditor>();
-    if (editor == nullptr)
-        editor = c.getTopLevelComponent();
-    return editor != nullptr ? juce::jmax (0.5f, editor->getWidth() / theme::designWidth) : 1.0f;
+    return skp::ui::editorScale (c, theme::designWidth);
 }
 
 namespace
