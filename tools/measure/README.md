@@ -13,20 +13,20 @@ bash tools/measure/setup.sh   # build/measure/venv に numpy と pedalboard を�
 ## 流れ
 
 ```bash
-V="build/measure/venv/bin/python -I tools/measure/measure.py"
+m() { build/measure/venv/bin/python -I tools/measure/measure.py "$@"; }   # zsh でも bash でも動く
 O=build/measure/<名前>   # 出力 (build/ は gitignore 済み)
 
 # 1. テスト信号 (48 kHz・24 bit) と、区間の時刻と中身 (timeline.json) を作る
-$V signal --preset dynamics --out $O
+m signal --preset dynamics --out $O
 
 # 2. 設定ファイルの VST3 に通して書き出す (32 bit 浮動小数点。0 dBFS を超えても切らない)
-$V render --config plugins/<プラグイン>/tools/references.json --signal $O/test-signal.wav --out $O/renders
+m render --config plugins/<プラグイン>/tools/references.json --signal $O/test-signal.wav --out $O/renders
 
 # 3. 数値にする
-$V analyze --timeline $O/timeline.json --out $O/analysis.json $O/renders/*.wav
+m analyze --timeline $O/timeline.json --out $O/analysis.json $O/renders/*.wav
 
 # 4. 参照と自作を並べた HTML を作る (参照=自作。名前だけなら 1 本だけ描く)
-$V report --analysis $O/analysis.json --out $O/report.html <参照>=<自作> ...
+m report --analysis $O/analysis.json --out $O/report.html <参照>=<自作> ...
 ```
 
 試すだけなら、ひな形のゲインを 2 通りに書き出す例がある(`bash scripts/check.sh` でビルドしてから): `--config tools/measure/examples/template-gain.json`
