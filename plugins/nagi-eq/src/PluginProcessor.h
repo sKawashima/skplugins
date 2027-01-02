@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AnalyzerTap.h"
+#include <skp_core/skp_core.h>
 #include "Parameters.h"
 #include "UiState.h"
 
@@ -42,7 +42,7 @@ public:
     nagi::UiSettings uiSettings;
     std::array<nagi::BandParamPointers, nagi::maxBands> bandParams;
 
-    nagi::AnalyzerTap preTap, postTap;
+    skp::core::SignalTap<1> preTap, postTap;
 
 private:
     /** 1 バンドの、オーディオスレッドだけが触る状態 */

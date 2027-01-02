@@ -8,8 +8,7 @@ skp_add_plugin(NagiEq
 	SOURCES
 		src/PluginProcessor.cpp
 		src/PluginEditor.cpp
-		src/EqGraph.cpp
-		src/Analyzer.cpp)
+		src/EqGraph.cpp)
 
-# アナライザーの FFT に juce_dsp を使う
-target_link_libraries(NagiEq PRIVATE juce::juce_dsp)
+# アナライザー (ピンクノイズが水平に見えるスペクトル) は libs/skp_core のものを使う
+target_link_libraries(NagiEq PRIVATE skp::skp_core)

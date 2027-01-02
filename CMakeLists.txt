@@ -45,6 +45,7 @@ endif()
 # 使い回す要素
 add_subdirectory(libs/skp_dsp)
 juce_add_module(libs/skp_ui ALIAS_NAMESPACE skp)
+juce_add_module(libs/skp_core ALIAS_NAMESPACE skp)
 
 # plugins/ 直下の、CMakeLists.txt を持つフォルダをすべてプラグインとして足す (登録の手間を無くす)
 file(GLOB plugin_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/plugins/*/CMakeLists.txt")
