@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Analyzer.h"
+#include <skp_core/skp_core.h>
 #include "PluginProcessor.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -108,7 +108,7 @@ private:
     void updateDisplayFrequencies();
 
     NagiEqProcessor& processor;
-    Analyzer preAnalyzer, postAnalyzer;
+    skp::core::SpectrumAnalyzer preAnalyzer, postAnalyzer;
     std::vector<float> displayFreqs;
     double displaySampleRate = 0.0;
 

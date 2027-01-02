@@ -12,6 +12,7 @@ skplugins/
 │   └── SkPlugin.cmake      skp_add_plugin()。全プラグイン共通の設定
 ├── libs/                   使い回す要素
 │   ├── skp_dsp/            JUCE に依存しない DSP (ヘッダーのみ)。tests/ に単体テスト
+│   ├── skp_core/           JUCE に依存する、UI 以外の部品 (アナライザーなど)。JUCE モジュール
 │   └── skp_ui/             UI 部品。JUCE モジュール
 ├── plugins/
 │   ├── _template/          ひな形 (ゲインだけのエフェクト)。毎回ビルドされる
@@ -35,6 +36,7 @@ skplugins/
 | --- | --- | --- | --- |
 | 信号処理の計算(フィルター、エンベロープ、dB 変換など) | `libs/skp_dsp` | なし | Catch2 で単体テストする |
 | UI 部品(LookAndFeel、ノブ、メーターなど) | `libs/skp_ui` | あり | DAW で描画を確かめる(VST3 を手元のプラグインフォルダに入れる) |
+| UI 以外で JUCE を使うもの(アナライザーの FFT など) | `libs/skp_core` | あり | DAW で表示を確かめる |
 | ビルドの設定(会社名、フォーマット、版番号、コンパイルオプション) | `cmake/SkPlugin.cmake` | — | — |
 | そのプラグインだけのもの | `plugins/<プラグイン>/src` | あり | — |
 | 効果の測定の道具(テスト信号・書き出し・解析・比較レポート) | `tools/measure` | なし(Python。VST3 は pedalboard で読む) | 手元で流す。CI では流さない |
@@ -45,12 +47,13 @@ skplugins/
 - **2 つ目のプラグインで要るとわかった時点で `libs/` に移す。** 使うかどうかわからないものを先に `libs/` に作らない
 - **信号処理は、JUCE の型を使わずに書けるなら `libs/skp_dsp` に置く。** JUCE をビルドせずにテストできるので、テストが速い
 - **JUCE に依存する共有コードは、JUCE モジュールの形(`libs/skp_ui` と同じ形)にする。** 静的ライブラリにして JUCE のモジュールをリンクすると、プラグインの中に JUCE のコードが二重に入る(JUCE の CMake API のドキュメントの `juce_add_module` の節)
-- JUCE に依存する共有コードで UI 以外のもの(パラメータの定義の補助、プリセット管理など)が出てきたら、`libs/skp_core` を JUCE モジュールとして足す。今は置くものが無いので作っていない
+- JUCE に依存する共有コードで UI 以外のもの(アナライザー、パラメータの定義の補助、プリセット管理など)は `libs/skp_core`(JUCE モジュール)に置く。今あるのは、オーディオスレッドから UI へ信号を渡す `skp::core::SignalTap` と、ピンクノイズが水平に見えるスペクトルの計算 `skp::core::SpectrumAnalyzer`(NAGI EQ と HOMURA Saturator が使う。#35 で NAGI EQ から移した)
+- `skp_core` は `juce_dsp` に依存するので、全プラグインにはリンクしない。使うプラグインの `CMakeLists.txt` で `target_link_libraries(<ターゲット> PRIVATE skp::skp_core)` とする
 
 ## 名前
 
-- 共有コードの名前空間は `skp::dsp` / `skp::ui`
-- CMake のターゲットは `skp::dsp` / `skp::skp_ui`(JUCE モジュールは、フォルダ名と ID を同じにする決まりがある)
+- 共有コードの名前空間は `skp::dsp` / `skp::core` / `skp::ui`
+- CMake のターゲットは `skp::dsp` / `skp::skp_core` / `skp::skp_ui`(JUCE モジュールは、フォルダ名と ID を同じにする決まりがある)
 - プラグインのフォルダ名は小文字とハイフン(`tape-delay`)、ターゲット名とクラス名の接頭辞は PascalCase(`TapeDelay`)
 
 ## UI の方針

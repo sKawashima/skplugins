@@ -1,19 +1,11 @@
-#include "Analyzer.h"
-
-namespace nagi
+namespace skp::core
 {
 
-namespace
-{
-/** 平均を取る幅 (オクターブ)。広いほど線は落ち着くが、細い山は台形に潰れる */
-constexpr double smoothingOctaves = 1.0 / 24.0;
-/** 1 フレームごとに前の値を残す割合 (パワーの指数平均)。ピンクノイズの揺れを抑えて平らに読めるようにする */
-constexpr double temporalKeep = 0.85;
-} // namespace
+SpectrumAnalyzer::SpectrumAnalyzer (double octaves, double keep) : smoothingOctaves (octaves), temporalKeep (keep) {}
 
-Analyzer::Analyzer() = default;
+SpectrumAnalyzer::~SpectrumAnalyzer() = default;
 
-void Analyzer::setDisplayFrequencies (std::vector<float> freqs, double sampleRate)
+void SpectrumAnalyzer::setDisplayFrequencies (std::vector<float> freqs, double sampleRate)
 {
     // 高さだけのリサイズなどで点が変わらないときは、平均と最大値を残す
     if (bands != nullptr && freqs == displayFreqs && juce::exactlyEqual (sampleRate, bandsSampleRate))
@@ -30,27 +22,25 @@ void Analyzer::setDisplayFrequencies (std::vector<float> freqs, double sampleRat
                                                                fftSize / 2);
 }
 
-void Analyzer::resetPeak()
+void SpectrumAnalyzer::resetPeak()
 {
     std::fill (peakDb.begin(), peakDb.end(), floorDb);
 }
 
-void Analyzer::setPeakHold (bool shouldHold)
+void SpectrumAnalyzer::setPeakHold (bool shouldHold)
 {
     if (holdPeaks && !shouldHold)
         resetPeak();
     holdPeaks = shouldHold;
 }
 
-void Analyzer::update (const AnalyzerTap& tap)
+void SpectrumAnalyzer::analyse (const float* latest)
 {
-    const auto written = tap.written();
-    if (written == lastWritten || bands == nullptr || displayFreqs.empty())
+    if (!ready())
         return;
-    lastWritten = written;
 
     std::fill (fftData.begin(), fftData.end(), 0.0f);
-    tap.readLatest (fftData.data(), fftSize);
+    std::copy (latest, latest + fftSize, fftData.begin());
     window.multiplyWithWindowingTable (fftData.data(), static_cast<size_t> (fftSize));
     fft.performFrequencyOnlyForwardTransform (fftData.data(), true);
 
@@ -74,4 +64,4 @@ void Analyzer::update (const AnalyzerTap& tap)
     }
 }
 
-} // namespace nagi
+} // namespace skp::core

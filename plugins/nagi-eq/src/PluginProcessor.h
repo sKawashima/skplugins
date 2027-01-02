@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AnalyzerTap.h"
+#include <skp_core/skp_core.h>
 #include "Parameters.h"
 #include "Solo.h"
 #include "UiState.h"
@@ -43,7 +43,7 @@ public:
     nagi::UiSettings uiSettings;
     std::array<nagi::BandParamPointers, nagi::maxBands> bandParams;
 
-    nagi::AnalyzerTap preTap, postTap;
+    skp::core::SignalTap<1> preTap, postTap;
 
     /**
         ソロで聞くバンドの番号 (-1 = ソロしていない)。UI が書き、オーディオスレッドが読む。

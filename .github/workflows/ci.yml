@@ -95,6 +95,13 @@ jobs:
         if: steps.plugins.outputs.build == 'true'
         run: ctest --preset check
 
+      # HOMURA Saturator の処理の速さ (実時間の何倍か) をログに出す。ほかのジョブと共有するマシンで速さがぶれるので、
+      # 合否には入れない (PR #37)
+      # HOMURA Saturator をビルドしない実行 (差分がほかのプラグインだけ) では、該当するテストが無く何も出さない
+      - name: Report processing speed
+        if: steps.plugins.outputs.build == 'true'
+        run: ctest --preset check -R '^homura_saturator_speed$' -V
+
       - name: Save dependency sources
         if: steps.plugins.outputs.build == 'true' && github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
