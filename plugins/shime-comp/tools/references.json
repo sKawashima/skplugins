@@ -1,0 +1,42 @@
+{
+  "_comment": "render.py が書き出す設定の一覧。params の値は、数値はプラグインの表示の単位、文字列は選択肢の名前 (前後の空白は無視)。common は各プラグインの全 render に先に当てる",
+  "plugins": {
+    "cla2a": {
+      "file": "/Library/Audio/Plug-Ins/VST3/WaveShell1-VST3 14.12.vst3",
+      "name": "CLA-2A Stereo",
+      "common": { "comp_limiter": "Comp", "hi_freq": 50, "gain": 40, "analog": "Off", "mix": 100, "trim": 0 },
+      "renders": {
+        "cla2a_pr20": { "peak_reduction": 20 },
+        "cla2a_pr40": { "peak_reduction": 40 },
+        "cla2a_pr60": { "peak_reduction": 60 },
+        "cla2a_pr80": { "peak_reduction": 80 }
+      }
+    },
+    "cla3a": {
+      "file": "/Library/Audio/Plug-Ins/VST3/WaveShell1-VST3 14.12.vst3",
+      "name": "CLA-3A Stereo",
+      "common": { "comp_limiter": "Comp", "hi_freq": 50, "gain": 5.5, "analog": "Off", "mix": 100, "trim": 0 },
+      "renders": {
+        "cla3a_pr2": { "peak_reduction": 2 },
+        "cla3a_pr4": { "peak_reduction": 4 },
+        "cla3a_pr6": { "peak_reduction": 6 },
+        "cla3a_pr8": { "peak_reduction": 8 }
+      }
+    },
+    "cla76": {
+      "file": "/Library/Audio/Plug-Ins/VST3/WaveShell1-VST3 16.0.vst3",
+      "name": "CLA-76 Stereo",
+      "common": { "revision": "Bluey", "attack": 3, "release": 4, "output": -18, "comp_off": "Cmp On", "auto_makeup": "Off", "analog": "Off", "mix": 100, "trim": 0 },
+      "renders": {
+        "cla76_r4_in36": { "ratio": "4", "input": -36 },
+        "cla76_r4_in30": { "ratio": "4", "input": -30 },
+        "cla76_r4_in24": { "ratio": "4", "input": -24 },
+        "cla76_r4_in18": { "ratio": "4", "input": -18 },
+        "cla76_all_in36": { "ratio": "All", "input": -36 },
+        "cla76_all_in30": { "ratio": "All", "input": -30 },
+        "cla76_all_in24": { "ratio": "All", "input": -24 },
+        "cla76_all_in18": { "ratio": "All", "input": -18 }
+      }
+    }
+  }
+}
