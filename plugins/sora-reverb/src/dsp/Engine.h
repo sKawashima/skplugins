@@ -5,6 +5,7 @@
 #include "OctaveShifter.h"
 
 #include <skp/dsp/biquad.h>
+#include <skp/dsp/dc_blocker.h>
 
 #include <algorithm>
 #include <array>
@@ -52,6 +53,11 @@ public:
         envelopeFall = 1.0f - slewFor (0.04, sr);
         gateAttack = slewFor (0.001, sr);
         gateRelease = slewFor (0.0035, sr);
+        fadeStep = static_cast<float> (1.0 / (predelayFadeSeconds * sr));
+        duckStep = static_cast<float> (1.0 / (characterDuckSeconds * sr));
+        minEchoSamples = static_cast<float> (minEchoSeconds * sr);
+        for (auto& d : echoDc)
+            d.prepare (sr, 10.0);
         for (auto& l : predelayLines)
             l.prepare (static_cast<int> (std::ceil (sr * predelayBufferSeconds)));
         for (auto& s : deepShifters)
@@ -80,7 +86,11 @@ public:
             f.reset();
         for (auto& f : highCutState)
             f.reset();
+        for (auto& d : echoDc)
+            d.reset();
         limiterGain = 1.0f;
+        fade = 1.0f;
+        duckGain = 1.0f;
         envelope = 0.0f;
         shapeGain = 0.0f;
         shapeTimer = 0.0;
@@ -91,8 +101,30 @@ public:
     /** numSamples: この設定で処理するサンプルの数。Predelay の時間は、このあいだに 1 サンプルごとに目標へ移す */
     void update (const EngineSettings& s, int numSamples) noexcept
     {
-        if (s.character != settings.character || ! prepared)
+        // 性格を変えるとき: 8 本の線の長さが一度に変わって読み出しが跳ぶので、いったん残響を絞り、
+        // 絞りきった区切りで部屋を切り替え、また上げる。prepare のあとは絞らずにすぐ選ぶ
+        if (! prepared)
+        {
             fdn.setCharacter (s.character);
+            activeCharacter = s.character;
+            fdn.snapLengths();
+            duckGain = 1.0f;
+            duckTarget = 1.0f;
+        }
+        else if (s.character != activeCharacter)
+        {
+            if (duckGain <= 0.0f)
+            {
+                fdn.setCharacter (s.character);
+                activeCharacter = s.character;
+                fdn.snapLengths();
+                duckTarget = 1.0f;
+            }
+            else
+                duckTarget = 0.0f;
+        }
+        else
+            duckTarget = 1.0f;
         prepared = true;
         settings = s;
 
@@ -104,7 +136,17 @@ public:
             predelaySamples = target;
             predelayStarted = true;
         }
-        predelayStep = (target - predelaySamples) / static_cast<float> (std::max (1, numSamples));
+        // 大きく跳ぶとき (Sync の切り替え・音符の変更・テンポの急な変化) は、なめらかに動かすと読み出しの速さが
+        // 1 から大きく外れて、音程が大きく下がったり逆再生になったりする。古い位置と新しい位置をクロスフェードする
+        if (std::abs (target - predelaySamples) > static_cast<float> (predelayJumpSeconds * sampleRate))
+        {
+            fadeFrom = predelaySamples;
+            predelaySamples = target;
+            fade = 0.0f;
+            predelayStep = 0.0f;
+        }
+        else
+            predelayStep = (target - predelaySamples) / static_cast<float> (std::max (1, numSamples));
 
         // 入口の拡散 (ステレオで長さを変える)
         static constexpr std::array<float, numDiffusers> diffMs{4.7f, 3.6f, 12.7f, 9.3f};
@@ -130,7 +172,7 @@ public:
             case 2: f.t60 = s.decaySeconds * 2.0f + 0.5f; break;
             default: f.t60 = s.decaySeconds; break;
         }
-        fdn.update (f);
+        fdn.update (f, numSamples);
 
         // Low Cut / High Cut (12 dB/oct)
         lowCut = skp::dsp::makeHighPass (s.lowCutHz, skp::dsp::butterworthQ, sampleRate);
@@ -141,15 +183,25 @@ public:
     {
         // ---- Predelay と、そのくり返し (Feedback) ----
         predelaySamples += predelayStep;
-        const float pdL = predelayLines[0].read (predelaySamples - 1.0f);
-        const float pdR = predelayLines[1].read (predelaySamples - 1.0f);
+        float pdL = predelayLines[0].read (predelaySamples - 1.0f);
+        float pdR = predelayLines[1].read (predelaySamples - 1.0f);
+        if (fade < 1.0f)
+        {
+            fade = std::min (1.0f, fade + fadeStep);
+            const float oldL = predelayLines[0].read (fadeFrom - 1.0f), oldR = predelayLines[1].read (fadeFrom - 1.0f);
+            pdL = oldL + fade * (pdL - oldL);
+            pdR = oldR + fade * (pdR - oldR);
+        }
         // 戻りのリミッター: くり返しが 0 dBFS を超えそうなときだけ、戻す量を下げる (Feedback 100 % でも鳴り続けて発散しない)
         const float peak = std::max (std::abs (pdL), std::abs (pdR)) * settings.feedback;
         const float target = peak > limiterCeiling ? limiterCeiling / peak : 1.0f;
         limiterGain = target < limiterGain ? target : limiterGain + (target - limiterGain) * limiterRelease;
-        const float fb = settings.feedback * limiterGain;
-        predelayLines[0].push (inL + fb * pdL);
-        predelayLines[1].push (inR + fb * pdR);
+        // Predelay がとても短いと、くり返しのループが数サンプルになり、エコーではなく低音を持ち上げる積分器になる。
+        // 短いほど Feedback を弱め (minEchoSeconds 未満で比例して 0 へ)、ループの中の直流も取り除く
+        const float shortScale = std::min (1.0f, predelaySamples / minEchoSamples);
+        const float fb = settings.feedback * limiterGain * shortScale;
+        predelayLines[0].push (inL + echoDc[0].process (fb * pdL));
+        predelayLines[1].push (inR + echoDc[1].process (fb * pdR));
 
         // ---- Deep: 1 オクターブ下を、残響の入口で足す (ループの中だと下がり続けるので入口) ----
         // 使っていないあいだも遅延線には入れ続ける (止めると、次に上げたときに昔の音が鳴る)
@@ -169,6 +221,10 @@ public:
 
         float l = 0.0f, r = 0.0f;
         fdn.process (xL, xR, l, r);
+        if (std::abs (duckGain - duckTarget) > 0.0f)
+            duckGain = duckTarget > duckGain ? std::min (duckTarget, duckGain + duckStep) : std::max (duckTarget, duckGain - duckStep);
+        l *= duckGain;
+        r *= duckGain;
 
         const float g = shapeEnvelope();
         l *= g;
@@ -269,8 +325,21 @@ private:
     Fdn fdn;
     skp::dsp::BiquadCoefficients lowCut, highCut;
     std::array<skp::dsp::BiquadState, 2> lowCutState, highCutState;
+    /** これより大きく Predelay が変わったら、なめらかに動かさずにクロスフェードする */
+    static constexpr double predelayJumpSeconds = 0.05;
+    static constexpr double predelayFadeSeconds = 0.05;
+    /** 性格を切り替えるときに、残響を絞る時間 (絞る・上げるそれぞれ) */
+    static constexpr double characterDuckSeconds = 0.015;
+    /** くり返しのループがこれより短いと、Feedback を弱める */
+    static constexpr double minEchoSeconds = 0.01;
+
     float predelaySamples = 1.0f;
     float predelayStep = 0.0f;
+    float fadeFrom = 1.0f, fade = 1.0f, fadeStep = 0.001f;
+    float minEchoSamples = 480.0f;
+    std::array<skp::dsp::DcBlocker, 2> echoDc;
+    int activeCharacter = 1;
+    float duckGain = 1.0f, duckTarget = 1.0f, duckStep = 0.001f;
     bool predelayStarted = false;
     float diffusionGain = 0.5f;
     float limiterGain = 1.0f;

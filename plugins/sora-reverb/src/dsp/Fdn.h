@@ -92,6 +92,7 @@ public:
             lfoSin[static_cast<size_t> (i)] = std::sin (ph);
         }
         inputGain = settings.freeze ? 0.0f : 1.0f;
+        snapNext = true;
     }
 
     void setCharacter (int c) noexcept
@@ -107,21 +108,34 @@ public:
         }
     }
 
-    /** ブロックごとに呼ぶ。倍率・ローパス・揺れ幅を今の設定から計算する */
-    void update (const Settings& s) noexcept
+    /** 線の長さを、次の update で目標へすぐ合わせる (性格を変えたとき。なめらかに動かすと音程が大きく動く) */
+    void snapLengths() noexcept { snapNext = true; }
+
+    /**
+        区切りごとに呼ぶ。倍率・ローパス・揺れ幅を今の設定から計算する。
+        線の長さは、区切りの numSamples のあいだに 1 サンプルずつ目標へ移す (区切りごとに跳ぶとジッパー状に鳴る)
+    */
+    void update (const Settings& s, int numSamples) noexcept
     {
         settings = s;
         const float t60 = s.t60 < 0.05f ? 0.05f : s.t60;
         for (int i = 0; i < numLines; ++i)
         {
             const auto k = static_cast<size_t> (i);
-            // 長さは整数のサンプルに丸める。小数だと線形補間がループを回るたびに高い音を削り、Freeze で響きが痩せる
-            lineSamples[k] = std::round (design->lineMs[k] * 0.001f * s.sizeScale * static_cast<float> (sampleRate));
-            const float seconds = lineSamples[k] / static_cast<float> (sampleRate);
+            // Freeze のときだけ整数のサンプルに丸める。小数だと線形補間がループを回るたびに高い音を削り、響きが痩せる
+            float target = design->lineMs[k] * 0.001f * s.sizeScale * static_cast<float> (sampleRate);
+            if (s.freeze)
+                target = std::round (target);
+            lineTarget[k] = target;
+            if (snapNext)
+                lineSamples[k] = target;
+            lineStep[k] = (target - lineSamples[k]) / static_cast<float> (numSamples > 0 ? numSamples : 1);
+            const float seconds = target / static_cast<float> (sampleRate);
             gain[k] = s.freeze ? 1.0f : std::pow (10.0f, -3.0f * seconds / t60);
             if (design->loopAllpass)
                 loopAllpasses[k].setDelay (static_cast<int> (design->apMs[k] * 0.001f * s.sizeScale * static_cast<float> (sampleRate)));
         }
+        snapNext = false;
         dampCoef = s.freeze ? 0.0f : s.darkness * 0.85f;
         // Freeze 中は揺れを止める (揺れの補間も、回るたびに響きを削るので)。急に止めると音程が跳ねるので、process で滑らかに移す
         modTarget = s.freeze ? 0.0f : (s.motion * s.motion * maxModSeconds + s.motion * 0.0005f) * static_cast<float> (sampleRate);
@@ -154,8 +168,19 @@ public:
             const float c = lfoCos[k], s = lfoSin[k];
             lfoCos[k] = c * rotCos[k] - s * rotSin[k];
             lfoSin[k] = s * rotCos[k] + c * rotSin[k];
-            y[k] = modDepth > 0.0f ? lines[k].read (lineSamples[k] + modDepth * (0.5f + 0.5f * lfoSin[k]))
-                                   : lines[k].readInt (static_cast<int> (lineSamples[k]));
+            if (lineStep[k] != 0.0f)
+            {
+                lineSamples[k] += lineStep[k];
+                if ((lineStep[k] > 0.0f) == (lineSamples[k] >= lineTarget[k]))
+                {
+                    lineSamples[k] = lineTarget[k];
+                    lineStep[k] = 0.0f;
+                }
+            }
+            // 揺れが無く、長さが整数に落ち着いているとき (Freeze) は補間しない
+            y[k] = (modDepth > 0.0f || lineStep[k] != 0.0f || lineSamples[k] - std::floor (lineSamples[k]) > 0.0f)
+                       ? lines[k].read (lineSamples[k] + modDepth * (0.5f + 0.5f * lfoSin[k]))
+                       : lines[k].readInt (static_cast<int> (lineSamples[k]));
             mono += y[k];
         }
 
@@ -232,7 +257,8 @@ private:
     std::array<DelayLine, numLines> lines;
     std::array<Allpass, numLines> loopAllpasses;
     OctaveShifter shimmerShifter;
-    std::array<float, numLines> lineSamples{}, gain{}, lowpass{};
+    std::array<float, numLines> lineSamples{}, lineTarget{}, lineStep{}, gain{}, lowpass{};
+    bool snapNext = true;
     std::array<float, numLines> lfoCos{}, lfoSin{}, rotCos{}, rotSin{};
     float dampCoef = 0.0f, modDepth = 0.0f, modTarget = 0.0f;
     float inputGain = 1.0f, inputTarget = 1.0f;

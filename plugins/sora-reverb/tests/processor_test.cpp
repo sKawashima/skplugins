@@ -454,3 +454,88 @@ TEST_CASE ("prepareToPlay をもう一度呼ばれても、選んでいる性格
     CHECK (dCloseWide > 1.0e-2);
     CHECK (dDriftWide > 1.0e-2);
 }
+
+TEST_CASE ("表示の文字を打ち込むと、その値になる (kHz・Off・s)", "[params]")
+{
+    SoraReverbProcessor p;
+    auto valueFor = [&p] (param::Knob k, const char* text)
+    {
+        auto* param = p.parameters.getParameter (param::knobs[static_cast<size_t> (k)].id);
+        return p.parameters.getParameterRange (param->paramID).convertFrom0to1 (param->getValueForText (text));
+    };
+    CHECK (valueFor (param::highCut, "12.0 kHz") == Catch::Approx (12000.0f).epsilon (1.0e-3));
+    CHECK (valueFor (param::highCut, "Off") == Catch::Approx (20000.0f).epsilon (1.0e-3));
+    CHECK (valueFor (param::lowCut, "Off") == Catch::Approx (20.0f).epsilon (1.0e-3));
+    CHECK (valueFor (param::lowCut, "250 Hz") == Catch::Approx (250.0f).epsilon (1.0e-3));
+    CHECK (valueFor (param::predelay, "1.5 s") == Catch::Approx (1500.0f).epsilon (1.0e-3));
+    CHECK (valueFor (param::predelay, "80 ms") == Catch::Approx (80.0f).epsilon (1.0e-3));
+}
+
+TEST_CASE ("モノ入力でバイパスしても、右にもドライが出る", "[buses]")
+{
+    SoraReverbProcessor p;
+    juce::AudioProcessor::BusesLayout l;
+    l.inputBuses.add (juce::AudioChannelSet::mono());
+    l.outputBuses.add (juce::AudioChannelSet::stereo());
+    REQUIRE (p.setBusesLayout (l));
+    p.prepareToPlay (sr, blockSize);
+    juce::AudioBuffer<float> buffer (2, blockSize);
+    juce::MidiBuffer midi;
+    buffer.clear();
+    for (int i = 0; i < blockSize; ++i)
+        buffer.setSample (0, i, 0.5f);
+    p.processBlockBypassed (buffer, midi);
+    CHECK (buffer.getSample (1, 100) == Catch::Approx (0.5f));
+}
+
+TEST_CASE ("Predelay 0 ms で Feedback 100 % でも、直流がたまらない", "[feedback]")
+{
+    // かたよった入力 (正の値だけ) を入れ続け、出力の平均 (直流) を、Feedback 0 % のときと比べる
+    // (残響そのものも入力の直流を通すので、Feedback のくり返しで増えないことを見る)
+    auto meanFor = [] (float feedback)
+    {
+    auto p = makePlugin();
+    p->applyWeather (findWeather ("Amaoto"));
+    setParam (*p, param::mix, 100.0f);
+    setParam (*p, param::x, 0.0f);
+    setParam (*p, param::feedback, feedback);
+    setParam (*p, param::predelay, 0.0f);
+    setParam (*p, param::lowCut, 20.0f);
+    p->prepareToPlay (sr, blockSize);
+    // かたよった入力 (正の値だけ) を入れ続け、出力の平均 (直流) を見る
+    juce::AudioBuffer<float> buffer (2, blockSize);
+    juce::MidiBuffer midi;
+    double sum = 0.0;
+    int count = 0;
+    for (int b = 0; b < 400; ++b)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < blockSize; ++i)
+                buffer.setSample (ch, i, (i % 64) < 8 ? 0.5f : 0.0f);
+        p->processBlock (buffer, midi);
+        if (b >= 200)
+            for (int i = 0; i < blockSize; ++i, ++count)
+                sum += buffer.getSample (0, i);
+    }
+    return std::abs (sum / count);
+    };
+    const double noFeedback = meanFor (0.0f), fullFeedback = meanFor (100.0f);
+    CHECK (fullFeedback < noFeedback * 1.5 + 0.01);
+}
+
+TEST_CASE ("Sync で音符を大きく変えても、残響の入口が大きく跳ねない", "[predelay]")
+{
+    // 1/8 → 4 bars に変えたあとの 0.25 秒の大きさが、変える前と比べて極端に大きくならない
+    // (なめらかに動かすと 32 倍速に近い逆再生が鳴り、大きな音になる)
+    auto p = makePlugin();
+    p->applyWeather (findWeather ("Kasumi"));
+    setParam (*p, param::mix, 100.0f);
+    setParam (*p, param::predelaySync, 1.0f);
+    setParam (*p, param::predelayNote, static_cast<float> (param::noteDefault));
+    p->prepareToPlay (sr, blockSize);
+    const auto before = run (*p, 2.0, 0.0f, 0.2f);
+    setParam (*p, param::predelayNote, static_cast<float> (param::notes.size() - 1));
+    const auto after = run (*p, 0.25, 0.0f, 0.2f);
+    CHECK (after.finite);
+    CHECK (after.peak < before.peak * 2.0 + 0.05);
+}

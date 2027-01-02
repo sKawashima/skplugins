@@ -39,6 +39,30 @@ juce::AudioParameterFloatAttributes withText (std::function<juce::String (float)
         .withLabel (std::move (label));
 }
 
+/**
+    文字 → 値 (ホストの汎用画面で打ち込んだとき)。表示の書き方 (knobText) の逆: 「Off」は端、「kHz」は 1000 倍、
+    「s」の Predelay は 1000 倍 (ms)。読めなければ fallback
+*/
+float knobFromText (int k, const juce::String& text, float fallback)
+{
+    const auto t = text.trim().toLowerCase();
+    if (t.startsWith ("off"))
+    {
+        if (k == param::lowCut)
+            return param::knobs[param::lowCut].min;
+        if (k == param::highCut)
+            return param::knobs[param::highCut].max;
+    }
+    float v = t.getFloatValue();
+    if (! std::isfinite (v))
+        return fallback;
+    if (t.endsWith ("khz"))
+        v *= 1000.0f;
+    else if (k == param::predelay && t.endsWith ("s") && ! t.endsWith ("ms"))
+        v *= 1000.0f;
+    return param::clampKnob (k, v);
+}
+
 juce::String percentText (float v) { return juce::String (juce::roundToInt (v)) + " %"; }
 
 juce::String knobText (int k, float v)
@@ -124,9 +148,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout SoraReverbProcessor::createP
             [k] (float, float, float p) { return param::fromProportion (k, p); },
             [k] (float, float, float v) { return param::toProportion (k, v); },
             [k] (float, float, float v) { return param::clampKnob (k, v); });
+        const float fallback = spec.defaultValue;
         layout.add (std::make_unique<AudioParameterFloat> (
             pid (spec.id), spec.name, range, spec.defaultValue,
-            withText ([k] (float v) { return knobText (k, v); }, spec.unit, spec.defaultValue)));
+            withText ([k] (float v) { return knobText (k, v); }, spec.unit, spec.defaultValue)
+                .withValueFromStringFunction ([k, fallback] (const juce::String& text) { return knobFromText (k, text, fallback); })));
 
         // Sync のスイッチと音符は、Predelay の直後に並べる
         if (k == param::predelay)
@@ -337,6 +363,14 @@ void SoraReverbProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     while (peak > prev && ! wetPeak.compare_exchange_weak (prev, peak))
     {
     }
+}
+
+void SoraReverbProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    // JUCE の既定は、入力の数より後ろの出力チャンネルを消すので、モノ → ステレオで右が無音になる。
+    // バイパスのあいだはドライをそのまま出し、モノ入力は左右に写す
+    if (getTotalNumInputChannels() == 1 && buffer.getNumChannels() >= 2)
+        buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
 }
 
 juce::AudioProcessorEditor* SoraReverbProcessor::createEditor()
