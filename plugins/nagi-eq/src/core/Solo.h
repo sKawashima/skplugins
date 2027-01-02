@@ -82,20 +82,37 @@ struct SoloRange
 };
 
 /**
-    ソロで聞く帯域。ベルはバンドパスの -3 dB の点の間、HP・Low Shelf は周波数より下、
+    ソロで聞く帯域。ベルは実際に掛けるバンドパス (デジタルの係数) の -3 dB の点の間、HP・Low Shelf は周波数より下、
     LP・High Shelf は周波数より上 (lowest / highest は表示の端)
 */
-inline SoloRange soloRange (const skp::dsp::BandSettings& s, double lowest, double highest) noexcept
+inline SoloRange soloRange (const skp::dsp::BandSettings& s, double lowest, double highest, double sampleRate) noexcept
 {
     using skp::dsp::BandType;
     switch (s.type)
     {
     case BandType::bell:
     {
-        // 2 次のバンドパスの -3 dB の点は f0 (√(1 + 1/(4Q²)) ∓ 1/(2Q))
-        const double q = std::max (s.q, 1.0e-3);
-        const double root = std::sqrt (1.0 + 1.0 / (4.0 * q * q));
-        return {s.freq * (root - 1.0 / (2.0 * q)), s.freq * (root + 1.0 / (2.0 * q))};
+        // 双一次変換で高域が縮むので、アナログの式ではなく、掛ける係数の特性から -3 dB の点を探す。
+        // バンドパスは中心から離れるほど単調に下がるので、対数の周波数で二分探索する
+        const auto d = designSolo ({BandType::bell, s.freq, 0.0, s.q, 1}, sampleRate);
+        const double centre = std::clamp (s.freq, 1.0, sampleRate * 0.49);
+        const double top = std::min (highest, sampleRate * 0.5 * 0.999);
+        constexpr double halfPowerDb = -3.0103;
+        const auto edge = [&] (double inside, double outside)
+        {
+            if (skp::dsp::magnitudeDb (d.filter, outside, sampleRate) >= halfPowerDb)
+                return outside;
+            for (int i = 0; i < 48; ++i)
+            {
+                const double mid = std::sqrt (inside * outside);
+                if (skp::dsp::magnitudeDb (d.filter, mid, sampleRate) >= halfPowerDb)
+                    inside = mid;
+                else
+                    outside = mid;
+            }
+            return std::sqrt (inside * outside);
+        };
+        return {edge (centre, std::min (lowest, centre)), edge (centre, std::max (top, centre))};
     }
     case BandType::highPass:
     case BandType::lowShelf:

@@ -79,6 +79,8 @@ private:
         int band = -1;
         skp::dsp::BandSettings settings;
         nagi::core::SoloDesign design;
+        /** design を作ったときの settings。ゆっくりした変化の積み重ねも拾うよう、これと比べて作り直す */
+        skp::dsp::BandSettings designed;
         /** ソロの音のうち、この系統の割合 (0〜1) */
         float level = 0.0f;
         std::array<std::array<skp::dsp::BiquadState, skp::dsp::maxSections>, 2> filters{};

@@ -330,7 +330,7 @@ void EqGraph::paint (juce::Graphics& g)
         if (solo)
         {
             const auto range = core::soloRange (processor.bandParams[static_cast<size_t> (selected)].settings(),
-                                                xToFreq (area.getX()), xToFreq (area.getRight()));
+                                                xToFreq (area.getX()), xToFreq (area.getRight()), sr);
             const float x0 = juce::jlimit (area.getX(), area.getRight(), freqToX (range.low));
             const float x1 = juce::jlimit (area.getX(), area.getRight(), freqToX (range.high));
             g.setColour (background.withAlpha (0.55f));

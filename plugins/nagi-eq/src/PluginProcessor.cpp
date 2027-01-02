@@ -143,6 +143,7 @@ void NagiEqProcessor::startVoice (SoloVoice& v, int band, float level)
     v.band = band;
     v.settings = soloTarget (band, v.settings);
     v.design = nagi::core::designSolo (v.settings, currentSampleRate);
+    v.designed = v.settings;
     v.level = level;
     for (auto& ch : v.filters)
         for (auto& f : ch)
@@ -154,13 +155,16 @@ void NagiEqProcessor::updateVoice (SoloVoice& v, int numSamples)
     const auto target = soloTarget (v.band, v.settings);
     const double k = 1.0 - std::exp (-numSamples / (smoothingSeconds * currentSampleRate));
     auto& s = v.settings;
-    const double oldFreq = s.freq, oldGain = s.gainDb, oldQ = s.q;
     approach (s.freq, target.freq, k, true);
     approach (s.gainDb, target.gainDb, k, false);
     approach (s.q, target.q, k, true);
-    if (std::abs (s.freq - oldFreq) > 1.0e-6 * s.freq || std::abs (s.gainDb - oldGain) > 1.0e-6 ||
-        std::abs (s.q - oldQ) > 1.0e-6 * s.q)
+    const auto& d = v.designed;
+    if (std::abs (s.freq - d.freq) > 1.0e-6 * s.freq || std::abs (s.gainDb - d.gainDb) > 1.0e-6 ||
+        std::abs (s.q - d.q) > 1.0e-6 * s.q)
+    {
         v.design = nagi::core::designSolo (s, currentSampleRate);
+        v.designed = s;
+    }
 }
 
 void NagiEqProcessor::processSolo (juce::AudioBuffer<float>& buffer, const DryBlock& dry, int start, int n,

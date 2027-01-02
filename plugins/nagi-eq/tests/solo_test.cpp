@@ -38,11 +38,18 @@ TEST_CASE ("ベルのソロは、中心で 0 dB のバンドパスにバンド�
 TEST_CASE ("ベルのソロの帯域の端は、バンドパスの -3 dB の点")
 {
     const BandSettings bell{BandType::bell, 1000.0, 0.0, 0.8, 2};
-    const auto r = soloRange (bell, 10.0, 20000.0);
+    const auto r = soloRange (bell, 10.0, 20000.0, fs);
     CHECK (r.low < 1000.0);
     CHECK (r.high > 1000.0);
     CHECK (near (soloDb (bell, r.low), -3.01, 0.1));
     CHECK (near (soloDb (bell, r.high), -3.01, 0.1));
+
+    // 高域では双一次変換でアナログの式より狭くなる。掛ける係数の -3 dB の点を返す
+    const BandSettings high{BandType::bell, 12000.0, 0.0, 1.0, 2};
+    const auto h = soloRange (high, 10.0, 20000.0, fs);
+    CHECK (near (soloDb (high, h.low), -3.01, 0.05));
+    CHECK (near (soloDb (high, h.high), -3.01, 0.05));
+    CHECK (h.high < 16000.0);
 }
 
 TEST_CASE ("HP のソロは、削られる側 (周波数より下) を元の大きさで、同じ段の数で抜く")
@@ -57,7 +64,7 @@ TEST_CASE ("HP のソロは、削られる側 (周波数より下) を元の大�
     const BandSettings hpGain{BandType::highPass, 200.0, -20.0, 0.707, 2};
     CHECK (near (soloDb (hpGain, 20.0), 0.0, 0.05));
 
-    const auto r = soloRange (hp, 10.0, 20000.0);
+    const auto r = soloRange (hp, 10.0, 20000.0, fs);
     CHECK (r.low == 10.0);
     CHECK (r.high == 200.0);
 }
@@ -67,7 +74,7 @@ TEST_CASE ("LP のソロは、削られる側 (周波数より上) を抜く")
     const BandSettings lp{BandType::lowPass, 5000.0, 0.0, 0.707, 4};
     CHECK (near (soloDb (lp, 15000.0), 0.0, 0.2));
     CHECK (soloDb (lp, 1000.0) < -40.0);
-    const auto r = soloRange (lp, 10.0, 20000.0);
+    const auto r = soloRange (lp, 10.0, 20000.0, fs);
     CHECK (r.low == 5000.0);
     CHECK (r.high == 20000.0);
 }
@@ -77,12 +84,12 @@ TEST_CASE ("シェルフのソロは、効いている側をバンドのゲイ�
     const BandSettings ls{BandType::lowShelf, 300.0, 4.0, 0.7, 2};
     CHECK (near (soloDb (ls, 30.0), 4.0, 0.05));
     CHECK (soloDb (ls, 3000.0) < -30.0);
-    CHECK (soloRange (ls, 10.0, 20000.0).high == 300.0);
+    CHECK (soloRange (ls, 10.0, 20000.0, fs).high == 300.0);
 
     const BandSettings hs{BandType::highShelf, 6000.0, -3.0, 0.7, 2};
     CHECK (near (soloDb (hs, 18000.0), -3.0, 0.3));
     CHECK (soloDb (hs, 600.0) < -30.0);
-    CHECK (soloRange (hs, 10.0, 20000.0).low == 6000.0);
+    CHECK (soloRange (hs, 10.0, 20000.0, fs).low == 6000.0);
 }
 
 TEST_CASE ("段の組み方が変わるのは、種類か、HP / LP の段の数が変わったとき")
