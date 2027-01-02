@@ -31,6 +31,7 @@ ShimeCompProcessor::ShimeCompProcessor()
     reduction = parameters.getRawParameterValue (param::reduction);
     output = parameters.getRawParameterValue (param::output);
     link = parameters.getRawParameterValue (param::link);
+    parameters.addParameterListener (param::link, this);
     transformer = parameters.getRawParameterValue (param::transformer);
 }
 
@@ -53,6 +54,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout ShimeCompProcessor::createPa
     layout.add (std::make_unique<juce::AudioParameterBool> (pid (param::link), "Link", true));
     layout.add (std::make_unique<juce::AudioParameterBool> (pid (param::transformer), "Transformer", false));
     return layout;
+}
+
+ShimeCompProcessor::~ShimeCompProcessor()
+{
+    parameters.removeParameterListener (param::link, this);
+}
+
+void ShimeCompProcessor::parameterChanged (const juce::String& parameterID, float newValue)
+{
+    // 値を変えたスレッド (オーディオスレッドのこともある) でそのまま呼ばれる。LinkGain::sync は確保・ロックをしない
+    if (parameterID == param::link)
+    {
+        const auto m = static_cast<shime::dsp::Mode> (juce::jlimit (0, shime::dsp::numModes - 1, juce::roundToInt (mode->load())));
+        linkGain.sync (newValue > 0.5f, m, reduction->load());
+    }
 }
 
 float ShimeCompProcessor::syncLinkMakeupDb() noexcept

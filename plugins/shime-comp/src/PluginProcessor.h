@@ -11,10 +11,11 @@
     操作は Reduction と Output だけ。Link がオンのあいだは、Reduction で沈む分だけ自動で持ち上げて音量を保つ (LinkGain)。
     処理は常に 2 倍のオーバーサンプリングで行い、その遅延を DAW に報告する
 */
-class ShimeCompProcessor final : public juce::AudioProcessor
+class ShimeCompProcessor final : public juce::AudioProcessor, private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     ShimeCompProcessor();
+    ~ShimeCompProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -56,6 +57,8 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void applyParameters() noexcept;
+    /** Link が変わったその時点の Reduction・モードで、持ち上げ量の引き継ぎを反映する (あとで Reduction を動かした分を混ぜない) */
+    void parameterChanged (const juce::String& parameterID, float newValue) override;
 
     mutable juce::CriticalSection editorSizeLock;
     int editorWidth = defaultEditorWidth, editorHeight = defaultEditorHeight;
