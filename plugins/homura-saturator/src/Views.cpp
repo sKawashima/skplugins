@@ -46,6 +46,8 @@ Knob::Knob (juce::String l, Style st)
     : juce::Slider (juce::Slider::RotaryVerticalDrag, juce::Slider::NoTextBox), label (std::move (l)), style (st)
 {
     setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+    // スクリーンリーダーは Component のタイトルを読み上げる (ラベルは自分で描くので、タイトルにも入れる)
+    setTitle (label);
     // 値を変える操作は上下のドラッグだけにする (KOWANE の #33 とそろえる)。ホイールと、修飾キーで速度モードに
     // 切り替える操作を止める。ダブルクリック / Alt+クリックで初期値に戻す操作は、SliderAttachment が有効にするので、
     // エディターで付けたあとに止める
