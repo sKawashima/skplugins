@@ -505,3 +505,51 @@ TEST_CASE ("パラメータの文字入力で \"nan\" を入れても、有限�
         CHECK (v == Catch::Approx (prm->getDefaultValue()));
     }
 }
+
+TEST_CASE ("入力に NaN や無限大が入っても、そのあとの出力は有限に戻る")
+{
+    initialiseJuce();
+    Plugin pl (12.0f, 100.0f, true);
+    auto x = program (-18.0, static_cast<size_t> (2 * sr));
+    x[5000] = std::numeric_limits<float>::quiet_NaN();
+    x[5001] = std::numeric_limits<float>::infinity();
+    const auto y = pl.run (x);
+    bool finiteAfter = true;
+    for (size_t i = 24000; i < y.size(); ++i)
+        finiteAfter = finiteAfter && std::isfinite (y[i]);
+    CHECK (finiteAfter);
+}
+
+TEST_CASE ("バイパスを切り替えても、前にバイパスしたときの音や、バイパス前の音が出ない")
+{
+    initialiseJuce();
+    Plugin pl (12.0f, 50.0f, true);
+    juce::AudioBuffer<float> buffer (2, blockSize);
+    juce::MidiBuffer midi;
+    const auto fill = [&] (float v) {
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < blockSize; ++i)
+                buffer.setSample (ch, i, v);
+    };
+    const auto peak = [&] { return buffer.getMagnitude (0, blockSize); };
+
+    for (int b = 0; b < 4; ++b)
+    {
+        fill (0.5f);
+        pl.p.processBlock (buffer, midi); // 音を流す
+    }
+    fill (0.0f);
+    pl.p.processBlockBypassed (buffer, midi); // バイパス (無音)
+    fill (0.0f);
+    pl.p.processBlock (buffer, midi); // 戻る (無音)
+    CHECK (peak() < 1.0e-6f);          // バイパス前の音がフィルターの履歴から出ない
+    fill (0.5f);
+    for (int b = 0; b < 4; ++b)
+    {
+        fill (0.5f);
+        pl.p.processBlock (buffer, midi);
+    }
+    fill (0.0f);
+    pl.p.processBlockBypassed (buffer, midi); // もう一度バイパス (無音)
+    CHECK (peak() < 1.0e-6f);                  // 前にバイパスしたときの末尾が頭に出ない
+}

@@ -124,6 +124,7 @@ private:
     /** バイパス中に、報告した遅延と同じだけ遅らせるもの */
     std::array<std::vector<float>, 2> bypassDelay;
     int bypassPosition = 0;
+    bool bypassed = false; // 前のブロックがバイパスだったか (オーディオスレッドだけが触る)
 
     std::atomic<float> inputPeak{0.0f};
 

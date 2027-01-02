@@ -143,6 +143,14 @@ void HomuraSaturatorProcessor::reset()
 
 void HomuraSaturatorProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    // バイパスに入ったブロックでは、前にバイパスしたときの末尾が頭に出ないよう、遅延の中身を消す
+    if (! bypassed)
+    {
+        for (auto& d : bypassDelay)
+            std::fill (d.begin(), d.end(), 0.0f);
+        bypassPosition = 0;
+        bypassed = true;
+    }
     const int numChannels = juce::jmin (buffer.getNumChannels(), static_cast<int> (bypassDelay.size()));
     if (latency <= 0 || bypassDelay[0].size() != static_cast<size_t> (latency))
         return;
@@ -180,6 +188,17 @@ void HomuraSaturatorProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     if (numSamples == 0 || numChannels == 0 || oversampling == nullptr || referenceOversampling == nullptr)
         return;
 
+    // バイパスから戻ったブロックでは、バイパス前の古い音がフィルターの履歴から出ないよう、履歴を消す
+    if (bypassed)
+    {
+        oversampling->reset();
+        referenceOversampling->reset();
+        for (auto& dc : dcBlockers)
+            dc.reset();
+        loudnessMatch.reset();
+        bypassed = false;
+    }
+
     driveGain.setTargetValue (skp::dsp::dbToGain (finiteOr (driveDb->load(), param::driveDefaultDb)));
     characterMix.setTargetValue (finiteOr (character->load(), param::characterDefault) * 0.01f);
     linkAmount.setTargetValue (link->load() > 0.5f ? 1.0f : 0.0f);
@@ -209,7 +228,13 @@ void HomuraSaturatorProcessor::processChunk (juce::dsp::AudioBlock<float> block)
         auto* ref = referenceInput.getWritePointer (ch);
         for (int i = 0; i < len; ++i)
         {
-            const float x = block.getSample (ch, i);
+            // 前段から NaN や無限大が来ても、フィルターの状態に残って出力がずっと NaN にならないよう 0 にする
+            float x = block.getSample (ch, i);
+            if (! std::isfinite (x))
+            {
+                x = 0.0f;
+                block.setSample (ch, i, x);
+            }
             ref[i] = x;
             peak = juce::jmax (peak, std::abs (x));
         }
