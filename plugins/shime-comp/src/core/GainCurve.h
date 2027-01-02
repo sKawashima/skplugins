@@ -125,10 +125,15 @@ inline float threshold2A (float reduction) noexcept
 inline float untrimmedThresholdFor (Mode m, float reduction) noexcept
 {
     const float t2a = threshold2A (reduction);
-    if (m == Mode::twoA || t2a >= referenceLevelDb)
+    if (m == Mode::twoA)
         return t2a;
-    const float gr = curveFor (Mode::twoA).reductionDb (referenceLevelDb - t2a);
-    return referenceLevelDb - curveFor (m).overForReduction (gr);
+    const auto c2a = curveFor (Mode::twoA);
+    const auto cm = curveFor (m);
+    if (t2a < referenceLevelDb)
+        return referenceLevelDb - cm.overForReduction (c2a.reductionDb (referenceLevelDb - t2a));
+    // 表は閾値 (距離 0) でちょうど 3 dB とは限らない (モードで 2.8〜3.1 dB) ので、
+    // 2A と沈み量が一致する点 (距離 0) で二つのそろえ方がつながるように、モードの表の上のずれを足す
+    return t2a - cm.overForReduction (c2a.reductionDb (0.0f));
 }
 
 /**

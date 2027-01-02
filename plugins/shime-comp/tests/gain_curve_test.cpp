@@ -45,13 +45,14 @@ TEST_CASE ("どのモードでも、同じ Reduction で 0 VU の正弦波を同
     }
 }
 
-TEST_CASE ("0 VU で 3 dB 未満しか沈めない Reduction では、どのモードも閾値を 2A にそろえる")
+TEST_CASE ("0 VU でほとんど沈めない Reduction では、どのモードも閾値を 2A とほぼ同じにする")
 {
+    // 表の閾値 (距離 0) での沈み量がモードで 2.8〜3.1 dB と少し違う分だけ、ずらしてつなぐ
     for (float r : {0.0f, 30.0f, 45.0f})
     {
         REQUIRE (threshold2A (r) >= referenceLevelDb);
         for (int m = 1; m < numModes; ++m)
-            CHECK (thresholdFor (static_cast<Mode> (m), r) == threshold2A (r));
+            CHECK (untrimmedThresholdFor (static_cast<Mode> (m), r) == Catch::Approx (threshold2A (r)).margin (0.3f));
     }
 }
 
@@ -66,6 +67,22 @@ TEST_CASE ("どの表も、入力を上げると出力が下がらない (フィ
             const float d = data::curveFirstDb + static_cast<float> (i);
             INFO ("mode " << m << " distance " << d);
             CHECK (c.reductionDb (d + 1.0f) - c.reductionDb (d) < 1.0f);
+        }
+    }
+}
+
+TEST_CASE ("どのモードも、Reduction を上げると閾値が下がる (そろえ方の切り替わりで段差ができない)")
+{
+    for (int m = 0; m < numModes; ++m)
+    {
+        float prev = untrimmedThresholdFor (static_cast<Mode> (m), 0.0f);
+        for (float r = 0.05f; r <= 100.0f; r += 0.05f)
+        {
+            const float t = untrimmedThresholdFor (static_cast<Mode> (m), r);
+            INFO ("mode " << m << " Reduction " << r);
+            CHECK (t <= prev + 1.0e-4f);
+            CHECK (t >= prev - 0.2f);
+            prev = t;
         }
     }
 }
