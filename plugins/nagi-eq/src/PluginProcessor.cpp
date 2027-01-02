@@ -132,36 +132,35 @@ void NagiEqProcessor::updateBand (BandState& st, const nagi::BandParamPointers& 
         st.design = skp::dsp::designBand ({st.type, st.freq, st.gainDb, st.q, st.sections}, currentSampleRate);
 }
 
-skp::dsp::BandSettings NagiEqProcessor::soloTarget (int band) const noexcept
+skp::dsp::BandSettings NagiEqProcessor::soloTarget (int band, const skp::dsp::BandSettings& fallback) const noexcept
 {
-    return sanitise (bandParams[static_cast<size_t> (band)].settings(), solo.settings);
+    return sanitise (bandParams[static_cast<size_t> (band)].settings(), fallback);
 }
 
-void NagiEqProcessor::startSolo (int band)
+void NagiEqProcessor::startVoice (SoloVoice& v, int band, float level)
 {
-    solo.band = band;
-    if (band < 0)
-        return;
-    // 聞き始めは、目標の値にそろえてから鳴らす (クロスフェードで入るので、値の追従は要らない)
-    solo.settings = soloTarget (band);
-    solo.design = nagi::core::designSolo (solo.settings, currentSampleRate);
-    for (auto& ch : solo.filters)
+    // 鳴らし始めは目標の値にそろえる (クロスフェードで入るので、値の追従は要らない)
+    v.band = band;
+    v.settings = soloTarget (band, v.settings);
+    v.design = nagi::core::designSolo (v.settings, currentSampleRate);
+    v.level = level;
+    for (auto& ch : v.filters)
         for (auto& f : ch)
             f.reset();
 }
 
-void NagiEqProcessor::updateSolo (int numSamples)
+void NagiEqProcessor::updateVoice (SoloVoice& v, int numSamples)
 {
-    const auto target = soloTarget (solo.band);
+    const auto target = soloTarget (v.band, v.settings);
     const double k = 1.0 - std::exp (-numSamples / (smoothingSeconds * currentSampleRate));
-    auto& s = solo.settings;
+    auto& s = v.settings;
     const double oldFreq = s.freq, oldGain = s.gainDb, oldQ = s.q;
     approach (s.freq, target.freq, k, true);
     approach (s.gainDb, target.gainDb, k, false);
     approach (s.q, target.q, k, true);
     if (std::abs (s.freq - oldFreq) > 1.0e-6 * s.freq || std::abs (s.gainDb - oldGain) > 1.0e-6 ||
         std::abs (s.q - oldQ) > 1.0e-6 * s.q)
-        solo.design = nagi::core::designSolo (s, currentSampleRate);
+        v.design = nagi::core::designSolo (s, currentSampleRate);
 }
 
 void NagiEqProcessor::processSolo (juce::AudioBuffer<float>& buffer, const DryBlock& dry, int start, int n,
@@ -171,41 +170,74 @@ void NagiEqProcessor::processSolo (juce::AudioBuffer<float>& buffer, const DryBl
     if (requested < 0 || requested >= nagi::maxBands || !bandParams[static_cast<size_t> (requested)].isUsed())
         requested = -1;
 
-    // 聞くバンドの切り替えと、段の組み方の切り替えは、ソロの音が出ていない間にする
-    if (solo.mix <= 0.0f)
+    auto* cur = &solo.voices[static_cast<size_t> (solo.current)];
+    if (requested >= 0)
     {
-        if (requested != solo.band)
-            startSolo (requested);
-        else if (solo.band >= 0 && nagi::core::soloStructureDiffers (soloTarget (solo.band), solo.settings))
-            startSolo (solo.band);
+        if (solo.mix <= 0.0f)
+        {
+            // ソロの音が出ていないところから入る: 1 系統だけで鳴らし始め、EQ の音からクロスフェードする
+            solo.voices = {};
+            solo.current = 0;
+            cur = &solo.voices[0];
+            startVoice (*cur, requested, 1.0f);
+        }
+        else if (cur->band != requested ||
+                 nagi::core::soloStructureDiffers (soloTarget (requested, cur->settings), cur->settings))
+        {
+            // 聞くバンドが移った・段の組み方が変わった: もう一方の系統で鳴らし始め、直接クロスフェードする。
+            // もう一方がまだ鳴り終わっていなければ、鳴り終わるまで今の系統のまま待つ (長くても 20 ms)
+            auto& other = solo.voices[static_cast<size_t> (1 - solo.current)];
+            if (other.level <= 0.0f)
+            {
+                startVoice (other, requested, 0.0f);
+                solo.current = 1 - solo.current;
+                cur = &other;
+            }
+        }
     }
-    const bool structureChanged =
-        solo.band >= 0 && nagi::core::soloStructureDiffers (soloTarget (solo.band), solo.settings);
-    const float targetMix = requested >= 0 && requested == solo.band && !structureChanged ? 1.0f : 0.0f;
+
+    const float targetMix = requested >= 0 ? 1.0f : 0.0f;
     if (solo.mix <= 0.0f && targetMix <= 0.0f)
         return;
 
-    updateSolo (n);
-    const auto& d = solo.design;
-    const auto gain = static_cast<float> (d.gain);
+    for (auto& v : solo.voices)
+        if (v.band >= 0 && (v.level > 0.0f || &v == cur))
+            updateVoice (v, n);
+
     for (int ch = 0; ch < numChannels; ++ch)
     {
         auto* data = buffer.getWritePointer (ch, start);
         const auto& in = dry[static_cast<size_t> (ch)];
-        auto& filters = solo.filters[static_cast<size_t> (ch)];
         float mix = solo.mix;
+        std::array<float, 2> levels{solo.voices[0].level, solo.voices[1].level};
         for (int i = 0; i < n; ++i)
         {
-            float y = in[static_cast<size_t> (i)];
-            for (int s = 0; s < d.filter.count; ++s)
-                y = filters[static_cast<size_t> (s)].process (d.filter.sections[static_cast<size_t> (s)], y);
-            y *= gain;
+            const float x = in[static_cast<size_t> (i)];
+            float soloOut = 0.0f;
+            for (size_t vi = 0; vi < 2; ++vi)
+            {
+                auto& v = solo.voices[vi];
+                const float target = static_cast<int> (vi) == solo.current ? 1.0f : 0.0f;
+                auto& level = levels[vi];
+                if (v.band < 0 || (level <= 0.0f && target <= 0.0f))
+                    continue;
+                auto& filters = v.filters[static_cast<size_t> (ch)];
+                float y = x;
+                for (int s = 0; s < v.design.filter.count; ++s)
+                    y = filters[static_cast<size_t> (s)].process (v.design.filter.sections[static_cast<size_t> (s)], y);
+                level = target > level ? juce::jmin (target, level + fadeStep) : juce::jmax (target, level - fadeStep);
+                soloOut += level * static_cast<float> (v.design.gain) * y;
+            }
 
             mix = targetMix > mix ? juce::jmin (targetMix, mix + fadeStep) : juce::jmax (targetMix, mix - fadeStep);
-            data[i] += mix * (y - data[i]);
+            data[i] += mix * (soloOut - data[i]);
         }
         if (ch == numChannels - 1)
+        {
             solo.mix = mix;
+            solo.voices[0].level = levels[0];
+            solo.voices[1].level = levels[1];
+        }
     }
 }
 

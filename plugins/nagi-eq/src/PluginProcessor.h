@@ -69,24 +69,38 @@ private:
         std::array<std::array<skp::dsp::BiquadState, skp::dsp::maxSections>, 2> filters{};
     };
 
+    /**
+        ソロの音の 1 系統。聞くバンドを移すときや段の組み方が変わるときは、もう 1 系統で新しいソロを
+        鳴らし始め、古いソロから直接クロスフェードする (あいだに EQ の音へ戻さない)
+    */
+    struct SoloVoice
+    {
+        /** 鳴らしているバンド (-1 = 無し) */
+        int band = -1;
+        skp::dsp::BandSettings settings;
+        nagi::core::SoloDesign design;
+        /** ソロの音のうち、この系統の割合 (0〜1) */
+        float level = 0.0f;
+        std::array<std::array<skp::dsp::BiquadState, skp::dsp::maxSections>, 2> filters{};
+    };
+
     /** ソロの、オーディオスレッドだけが触る状態 */
     struct SoloState
     {
-        /** 今聞いているバンド (-1 = 無し) */
-        int band = -1;
-        skp::dsp::BandSettings settings;
-        // 0 = EQ の音、1 = ソロの音。ソロの入り切り・聞くバンドの切り替えをクロスフェードでつなぐ
+        std::array<SoloVoice, 2> voices;
+        /** 今聞かせたい系統 (voices の番号)。もう一方は鳴り終わるまで薄くしていく */
+        int current = 0;
+        // 0 = EQ の音、1 = ソロの音。ソロの入り切りをクロスフェードでつなぐ
         float mix = 0.0f;
-        nagi::core::SoloDesign design;
-        std::array<std::array<skp::dsp::BiquadState, skp::dsp::maxSections>, 2> filters{};
     };
 
     void updateBand (BandState&, const nagi::BandParamPointers&, int numSamples);
     void resetBand (BandState&, const nagi::BandParamPointers&);
-    /** 聞くバンドの設定 (有限でない値は今の値のまま) */
-    skp::dsp::BandSettings soloTarget (int band) const noexcept;
-    void startSolo (int band);
-    void updateSolo (int numSamples);
+    /** 聞くバンドの設定 (有限でない値は fallback の値のまま) */
+    skp::dsp::BandSettings soloTarget (int band, const skp::dsp::BandSettings& fallback) const noexcept;
+    /** 系統を、バンドの目標の値にそろえて鳴らし始める */
+    void startVoice (SoloVoice&, int band, float level);
+    void updateVoice (SoloVoice&, int numSamples);
     using DryBlock = std::array<std::array<float, subBlock>, 2>;
     /** バンドを掛けたあとの音を、ソロの音にクロスフェードで差し替える (sub-block 1 つ分) */
     void processSolo (juce::AudioBuffer<float>&, const DryBlock& dry, int start, int n, int numChannels,
