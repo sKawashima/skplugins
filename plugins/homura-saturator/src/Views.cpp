@@ -345,9 +345,6 @@ void SpectrumView::paint (juce::Graphics& g)
     legend ("IN", theme::dim);
     legend ("OUT", theme::accent);
     legend ("ADDED", theme::accent.withAlpha (0.8f));
-    g.setColour (theme::dim);
-    g.drawText ("PINK = FLAT", juce::Rectangle<float> (plot.getRight() - 112.0f * s, y, 100.0f * s, h),
-                juce::Justification::centredRight);
 }
 
 // ---- 倍音 ----
