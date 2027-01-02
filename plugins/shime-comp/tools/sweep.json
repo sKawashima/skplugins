@@ -1,0 +1,312 @@
+{
+  "_comment": "SHIME Comp の表 (src/core/CurveData.h) を作るための、CLA の掃引の書き出しの設定 (tools/measure の render の形)。CLA-2A は Peak Reduction 0〜100 を 5 刻み、CLA-3A は 0〜10 を 0.5 刻み、CLA-76 (Bluey・Attack 3・Release 4) は Ratio 4 と All の Input -54〜-6 dB を 3 刻み。値の扱いは references.json と同じ",
+  "plugins": {
+    "cla2a": {
+      "file": "/Library/Audio/Plug-Ins/VST3/WaveShell1-VST3 14.12.vst3",
+      "name": "CLA-2A Stereo",
+      "common": {
+        "comp_limiter": "Comp",
+        "hi_freq": 50,
+        "gain": 40,
+        "analog": "Off",
+        "mix": 100,
+        "trim": 0
+      },
+      "renders": {
+        "sw2a_pr0": {
+          "peak_reduction": 0
+        },
+        "sw2a_pr5": {
+          "peak_reduction": 5
+        },
+        "sw2a_pr10": {
+          "peak_reduction": 10
+        },
+        "sw2a_pr15": {
+          "peak_reduction": 15
+        },
+        "sw2a_pr20": {
+          "peak_reduction": 20
+        },
+        "sw2a_pr25": {
+          "peak_reduction": 25
+        },
+        "sw2a_pr30": {
+          "peak_reduction": 30
+        },
+        "sw2a_pr35": {
+          "peak_reduction": 35
+        },
+        "sw2a_pr40": {
+          "peak_reduction": 40
+        },
+        "sw2a_pr45": {
+          "peak_reduction": 45
+        },
+        "sw2a_pr50": {
+          "peak_reduction": 50
+        },
+        "sw2a_pr55": {
+          "peak_reduction": 55
+        },
+        "sw2a_pr60": {
+          "peak_reduction": 60
+        },
+        "sw2a_pr65": {
+          "peak_reduction": 65
+        },
+        "sw2a_pr70": {
+          "peak_reduction": 70
+        },
+        "sw2a_pr75": {
+          "peak_reduction": 75
+        },
+        "sw2a_pr80": {
+          "peak_reduction": 80
+        },
+        "sw2a_pr85": {
+          "peak_reduction": 85
+        },
+        "sw2a_pr90": {
+          "peak_reduction": 90
+        },
+        "sw2a_pr95": {
+          "peak_reduction": 95
+        },
+        "sw2a_pr100": {
+          "peak_reduction": 100
+        }
+      }
+    },
+    "cla3a": {
+      "file": "/Library/Audio/Plug-Ins/VST3/WaveShell1-VST3 14.12.vst3",
+      "name": "CLA-3A Stereo",
+      "common": {
+        "comp_limiter": "Comp",
+        "hi_freq": 50,
+        "gain": 5.5,
+        "analog": "Off",
+        "mix": 100,
+        "trim": 0
+      },
+      "renders": {
+        "sw3a_pr0": {
+          "peak_reduction": 0.0
+        },
+        "sw3a_pr5": {
+          "peak_reduction": 0.5
+        },
+        "sw3a_pr10": {
+          "peak_reduction": 1.0
+        },
+        "sw3a_pr15": {
+          "peak_reduction": 1.5
+        },
+        "sw3a_pr20": {
+          "peak_reduction": 2.0
+        },
+        "sw3a_pr25": {
+          "peak_reduction": 2.5
+        },
+        "sw3a_pr30": {
+          "peak_reduction": 3.0
+        },
+        "sw3a_pr35": {
+          "peak_reduction": 3.5
+        },
+        "sw3a_pr40": {
+          "peak_reduction": 4.0
+        },
+        "sw3a_pr45": {
+          "peak_reduction": 4.5
+        },
+        "sw3a_pr50": {
+          "peak_reduction": 5.0
+        },
+        "sw3a_pr55": {
+          "peak_reduction": 5.5
+        },
+        "sw3a_pr60": {
+          "peak_reduction": 6.0
+        },
+        "sw3a_pr65": {
+          "peak_reduction": 6.5
+        },
+        "sw3a_pr70": {
+          "peak_reduction": 7.0
+        },
+        "sw3a_pr75": {
+          "peak_reduction": 7.5
+        },
+        "sw3a_pr80": {
+          "peak_reduction": 8.0
+        },
+        "sw3a_pr85": {
+          "peak_reduction": 8.5
+        },
+        "sw3a_pr90": {
+          "peak_reduction": 9.0
+        },
+        "sw3a_pr95": {
+          "peak_reduction": 9.5
+        },
+        "sw3a_pr100": {
+          "peak_reduction": 10.0
+        }
+      }
+    },
+    "cla76": {
+      "file": "/Library/Audio/Plug-Ins/VST3/WaveShell1-VST3 16.0.vst3",
+      "name": "CLA-76 Stereo",
+      "common": {
+        "revision": "Bluey",
+        "attack": 3,
+        "release": 4,
+        "output": -18,
+        "comp_off": "Cmp On",
+        "auto_makeup": "Off",
+        "analog": "Off",
+        "mix": 100,
+        "trim": 0
+      },
+      "renders": {
+        "sw76_r4_in54": {
+          "ratio": "4",
+          "input": -54
+        },
+        "sw76_r4_in51": {
+          "ratio": "4",
+          "input": -51
+        },
+        "sw76_r4_in48": {
+          "ratio": "4",
+          "input": -48
+        },
+        "sw76_r4_in45": {
+          "ratio": "4",
+          "input": -45
+        },
+        "sw76_r4_in42": {
+          "ratio": "4",
+          "input": -42
+        },
+        "sw76_r4_in39": {
+          "ratio": "4",
+          "input": -39
+        },
+        "sw76_r4_in36": {
+          "ratio": "4",
+          "input": -36
+        },
+        "sw76_r4_in33": {
+          "ratio": "4",
+          "input": -33
+        },
+        "sw76_r4_in30": {
+          "ratio": "4",
+          "input": -30
+        },
+        "sw76_r4_in27": {
+          "ratio": "4",
+          "input": -27
+        },
+        "sw76_r4_in24": {
+          "ratio": "4",
+          "input": -24
+        },
+        "sw76_r4_in21": {
+          "ratio": "4",
+          "input": -21
+        },
+        "sw76_r4_in18": {
+          "ratio": "4",
+          "input": -18
+        },
+        "sw76_r4_in15": {
+          "ratio": "4",
+          "input": -15
+        },
+        "sw76_r4_in12": {
+          "ratio": "4",
+          "input": -12
+        },
+        "sw76_r4_in9": {
+          "ratio": "4",
+          "input": -9
+        },
+        "sw76_r4_in6": {
+          "ratio": "4",
+          "input": -6
+        },
+        "sw76_all_in54": {
+          "ratio": "All",
+          "input": -54
+        },
+        "sw76_all_in51": {
+          "ratio": "All",
+          "input": -51
+        },
+        "sw76_all_in48": {
+          "ratio": "All",
+          "input": -48
+        },
+        "sw76_all_in45": {
+          "ratio": "All",
+          "input": -45
+        },
+        "sw76_all_in42": {
+          "ratio": "All",
+          "input": -42
+        },
+        "sw76_all_in39": {
+          "ratio": "All",
+          "input": -39
+        },
+        "sw76_all_in36": {
+          "ratio": "All",
+          "input": -36
+        },
+        "sw76_all_in33": {
+          "ratio": "All",
+          "input": -33
+        },
+        "sw76_all_in30": {
+          "ratio": "All",
+          "input": -30
+        },
+        "sw76_all_in27": {
+          "ratio": "All",
+          "input": -27
+        },
+        "sw76_all_in24": {
+          "ratio": "All",
+          "input": -24
+        },
+        "sw76_all_in21": {
+          "ratio": "All",
+          "input": -21
+        },
+        "sw76_all_in18": {
+          "ratio": "All",
+          "input": -18
+        },
+        "sw76_all_in15": {
+          "ratio": "All",
+          "input": -15
+        },
+        "sw76_all_in12": {
+          "ratio": "All",
+          "input": -12
+        },
+        "sw76_all_in9": {
+          "ratio": "All",
+          "input": -9
+        },
+        "sw76_all_in6": {
+          "ratio": "All",
+          "input": -6
+        }
+      }
+    }
+  }
+}
