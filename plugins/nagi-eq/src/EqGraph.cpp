@@ -441,6 +441,10 @@ void EqGraph::paint (juce::Graphics& g)
         }
     }
 
+    // ソロの札。点とボタンより先に描き、左上の近くの点やソロを切るボタンを隠さない
+    if (soloActive())
+        paintSoloBadge (g);
+
     // バンドの点
     for (int b = 0; b < maxBands; ++b)
     {
@@ -525,9 +529,6 @@ void EqGraph::paint (juce::Graphics& g)
                           juce::PathStrokeType (1.4f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
     }
-
-    if (soloActive())
-        paintSoloBadge (g);
 
     // 選んでいるバンドの数値。普段は右上に小さく出し、ドラッグしているあいだは操作している点 (または Q の棒)
     // の近くに出す
