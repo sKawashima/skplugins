@@ -1,0 +1,63 @@
+{
+  "_comment": "SHIME Comp 本体 (bash scripts/check.sh でビルドした VST3) に、sweep.json の書き出しのうち合わせ込みに使ったものと同じ閾値になる設定で通す。shime_<CLA の書き出しの名前> が、その CLA の書き出しと比べる相手。Reduction は、thresholdFor がその書き出しの閾値 (1 kHz で 3 dB 沈む大きさ) に最も近くなる値。Link はオフ (持ち上げずに比べる)",
+  "plugins": {
+    "shime": {
+      "file": "build/check/plugins/shime-comp/ShimeComp_artefacts/Release/VST3/SHIME Comp.vst3",
+      "common": {
+        "link": false,
+        "output_db": 0.0,
+        "transformer": false
+      },
+      "renders": {
+        "shime_sw2a_pr50": {
+          "mode": "2A",
+          "reduction": 50.0
+        },
+        "shime_sw2a_pr60": {
+          "mode": "2A",
+          "reduction": 60.1
+        },
+        "shime_sw2a_pr70": {
+          "mode": "2A",
+          "reduction": 70.3
+        },
+        "shime_sw3a_pr50": {
+          "mode": "3A",
+          "reduction": 48.9
+        },
+        "shime_sw3a_pr60": {
+          "mode": "3A",
+          "reduction": 57.6
+        },
+        "shime_sw3a_pr70": {
+          "mode": "3A",
+          "reduction": 65.1
+        },
+        "shime_sw76_r4_in33": {
+          "mode": "76",
+          "reduction": 49.8
+        },
+        "shime_sw76_r4_in27": {
+          "mode": "76",
+          "reduction": 61.0
+        },
+        "shime_sw76_r4_in21": {
+          "mode": "76",
+          "reduction": 72.8
+        },
+        "shime_sw76_all_in33": {
+          "mode": "76 All",
+          "reduction": 50.0
+        },
+        "shime_sw76_all_in27": {
+          "mode": "76 All",
+          "reduction": 62.2
+        },
+        "shime_sw76_all_in21": {
+          "mode": "76 All",
+          "reduction": 80.7
+        }
+      }
+    }
+  }
+}
