@@ -1,0 +1,12 @@
+{
+  "_comment": "ひな形 (plugins/_template) のゲインを 2 通りに設定して書き出す例。bash scripts/check.sh でビルドしてから使う",
+  "plugins": {
+    "template": {
+      "file": "build/check/plugins/_template/SkTemplate_artefacts/Release/VST3/Sk Template.vst3",
+      "renders": {
+        "template_0db": { "gain_db": 0.0 },
+        "template_-6db": { "gain_db": -6.0 }
+      }
+    }
+  }
+}

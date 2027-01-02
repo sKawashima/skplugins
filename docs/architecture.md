@@ -19,8 +19,11 @@ skplugins/
 │   └── <プラグイン>/
 │       ├── CMakeLists.txt  skp_add_plugin() を呼ぶだけ
 │       ├── assets/         ロゴの SVG などの素材 (決め方は CLAUDE.md の「進め方」)
+│       ├── tools/          そのプラグインの測定の設定 (書き出す設定の一覧など)。ビルドの対象ではない
 │       └── src/            PluginProcessor / PluginEditor
-├── scripts/                check.sh / new-plugin.sh / package.sh
+├── scripts/                check.sh / new-plugin.sh / package.sh / changed-plugins.sh
+├── tools/
+│   └── measure/            効果を測る道具 (Python)。テスト信号・VST3 の書き出し・解析・比較レポート
 ├── docs/
 └── .claude/skills/         start-task / review-pr / sync-main / cleanup-worktrees
 ```
@@ -36,6 +39,8 @@ skplugins/
 | UI 以外で JUCE を使うもの(アナライザーの FFT など) | `libs/skp_core` | あり | DAW で表示を確かめる |
 | ビルドの設定(会社名、フォーマット、版番号、コンパイルオプション) | `cmake/SkPlugin.cmake` | — | — |
 | そのプラグインだけのもの | `plugins/<プラグイン>/src` | あり | — |
+| 効果の測定の道具(テスト信号・書き出し・解析・比較レポート) | `tools/measure` | なし(Python。VST3 は pedalboard で読む) | 手元で流す。CI では流さない |
+| あるプラグインの測定の設定(書き出す設定の一覧・区間の並び) | `plugins/<プラグイン>/tools` | — | — |
 
 決め方:
 
@@ -73,8 +78,14 @@ JUCE と Catch2 は `cmake/Dependencies.cmake` で版を固定し、configure �
 
 ## CI のビルド
 
-CI(`.github/workflows/ci.yml` の `check`)は、手元の `bash scripts/check.sh` と同じ preset(`check`)で configure・ビルド・テストを流す。違いは、時間を縮めるための次の 3 点だけ(#5):
+CI(`.github/workflows/ci.yml` の `check`)は、手元の `bash scripts/check.sh` と同じ preset(`check`)で configure・ビルド・テストを流す。違いは、時間を縮めるための次の 4 点だけ(#5・#39):
 
+- **差分のあるプラグインだけをビルド・テストする。** 差分は、PR では base(チェックアウトした merge commit の第 1 親)との、master への push では push の前の head との差分。どのプラグインをビルドするかは `scripts/changed-plugins.sh` が決め、configure に `-DSKP_PLUGINS=<フォルダ名>;...` を渡す(ルートの `CMakeLists.txt` が、渡されたプラグインだけを足す。空なら全部)
+  - `plugins/<フォルダ>/` の変更 → そのプラグインだけ(`_template` も同じ扱い)
+  - 共通部分(`libs/`・`cmake/`・ルートの `CMakeLists.txt`・`CMakePresets.json`・`.github/workflows/ci.yml`・`version.txt`・`scripts/changed-plugins.sh`)の変更、または base を読めないとき → 全プラグイン
+  - どちらにも関わらない変更だけ(`docs/`・`.claude/` など)→ `check` ジョブは動かすが、configure・ビルド・テストを飛ばして成功にする(`review-pr` スキルが `check` を待つので、ジョブ自体は飛ばさない)
+  - master への push の実行は、コミットごとに別の concurrency のグループにし、取り消しも置き換えもさせない(取り消された実行の差分が、どこでもビルドされなくなるため)
+  - 手元の `bash scripts/check.sh` は、いつも全プラグインをビルド・テストする
 - **Windows は Ninja でビルドする。** 手元の既定(Visual Studio のジェネレーター)は、ファイル単位の並列が効きにくく、コンパイル結果のキャッシュも挟めない。ジェネレーターは preset ではなく、ワークフローの configure で `-G Ninja` を渡して変える(手元には Ninja を要求しない)
 - **コンパイル結果を sccache でキャッシュする。** JUCE の版を変えないかぎり、JUCE 本体のコンパイルは前の実行の結果を使い回す。Release はリンク時最適化をするので、リンクの時間はキャッシュでは縮まない
 - **依存(JUCE・Catch2)のソースの `.deps/` をキャッシュする。** キーは `cmake/Dependencies.cmake` の中身
