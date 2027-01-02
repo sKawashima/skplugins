@@ -4,12 +4,17 @@ namespace sora
 {
 namespace
 {
-/** 部品の倍率 (設計の座標に対する今の大きさ)。エディターの幅から求める */
+/**
+    部品の倍率 (設計の座標に対する今の大きさ)。エディターの幅から求める。一番外の部品は、VST3 でホストが
+    表示の倍率 (Windows の 150% など) を掛けるとその倍率ぶん広くなり、エディターの中ではすでに倍率が
+    掛かっているので、文字や線が二重に大きくなる (HOMURA Saturator と同じ)
+*/
 float scaleOf (const juce::Component& c)
 {
-    if (const auto* top = c.getTopLevelComponent())
-        return static_cast<float> (top->getWidth()) / theme::designWidth;
-    return 1.0f;
+    const juce::Component* editor = c.findParentComponentOfClass<juce::AudioProcessorEditor>();
+    if (editor == nullptr)
+        editor = c.getTopLevelComponent();
+    return editor != nullptr ? juce::jmax (0.5f, static_cast<float> (editor->getWidth()) / theme::designWidth) : 1.0f;
 }
 
 /** 輪の角度: 左下 (-135°) から右下 (+135°) まで。0 は真上 */
