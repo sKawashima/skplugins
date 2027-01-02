@@ -85,5 +85,5 @@ TEST_CASE ("0 dBFS を大きく超える入力でも、足す量は頭打ちに�
         t.advance();
         worst = std::max (worst, static_cast<double> (std::abs (y - x)));
     }
-    CHECK (worst < 0.2);
+    CHECK (worst < 0.2); // 頭打ちのときに足す量は cubic + hysteresis + asymmetry (0.13 ほど)
 }

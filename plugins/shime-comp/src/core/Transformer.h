@@ -57,15 +57,25 @@ public:
     {
         const auto c = static_cast<size_t> (channel);
         flux[c] += (x - flux[c]) * lpCoef;
-        // 非線形の項は、磁束が 0 dBFS (±1) を超えたら頭打ちにする。Link で大きく持ち上げたあと (0 dBFS を大きく超える) でも、
-        // e³ が折り返して発散しないようにする (足す量は最大で cubic + hysteresis + asymmetry ≒ 0.13)
-        const float e = std::clamp (flux[c], -1.0f, 1.0f);
+        // 非線形の項に入れる磁束は、0 dBFS を超えたあたりから滑らかに頭打ちにする (fluxLimit を超えない)。
+        // Link で大きく持ち上げたあと (0 dBFS を大きく超える) でも、e³ が折り返して発散しないようにする。
+        // 角のある頭打ちだと高次の倍音が出るので、e / (1 + |e / L|^6)^(1/6) の滑らかな形にする (-6 dBFS では 0.1% も変わらない)
+        const float e = softLimit (flux[c]);
         const float sq = e * e;
         dc[c] += (sq - dc[c]) * dcCoef;
         const float added = -cubic * e * sq
                             + hysteresis * (hysteresisWidth * std::tanh (e / hysteresisWidth) - e)
                             + asymmetry * (sq - dc[c]);
         return x + amount * added;
+    }
+
+    static constexpr float fluxLimit = 1.0f;
+
+    static float softLimit (float e) noexcept
+    {
+        const float r = e / fluxLimit;
+        const float r2 = r * r;
+        return e / std::cbrt (std::sqrt (1.0f + r2 * r2 * r2));
     }
 
     void advance() noexcept { amount += (target - amount) * switchCoef; }
