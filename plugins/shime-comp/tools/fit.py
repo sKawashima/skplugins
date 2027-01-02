@@ -31,7 +31,11 @@ an = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(an)
 
 # 対数で動かさない (0 や負をとりうる) 値
-LINEAR = {"slowShare", "scGain", "h2", "shelfGain", "dbDomain", "feedback"}
+LINEAR = {"slowShare", "scGain", "h2", "shelfGain", "delay"}
+# 0 か 1 の切り替え (simulate.cpp は 0.5 で分ける)。連続の値として探しても意味がないので、--fit には入れず 名前=0/1 で決める
+SWITCHES = {"dbDomain", "feedback"}
+# 0 以上の値 (LINEAR のうち、マイナスにならないもの)
+NON_NEGATIVE = {"slowShare", "h2", "delay"}
 
 
 def main():
@@ -112,6 +116,10 @@ def main():
 
     fixed = {k: float(v) for k, v in (p.split("=") for p in args.params)}
     keys = args.fit.split(",")
+    if bad := [k for k in keys if k in SWITCHES]:
+        raise SystemExit(f"ERROR: {', '.join(bad)} は 0 / 1 の切り替えなので --fit に入れられない。名前=0 か 名前=1 で決める")
+    if bad := [k for k in keys if k not in LINEAR and fixed.get(k, 0.0) <= 0.0]:
+        raise SystemExit(f"ERROR: {', '.join(bad)} は対数で探すので、始めの値を 0 より大きくする (名前=値)")
     refs = []
     for item in args.targets.split(","):
         name, threshold = item.split(":")
@@ -130,7 +138,7 @@ def main():
 
     def objective(v):
         p = decode(v)
-        if not 0.0 <= p.get("slowShare", 0.5) <= 1.0:
+        if not 0.0 <= p.get("slowShare", 0.5) <= 1.0 or any(p.get(k, 0.0) < 0.0 for k in NON_NEGATIVE):
             return 1e6
         total = sum(loss(metrics(simulate(t, p)), mc) for t, mc in refs)
         if total < best["loss"]:

@@ -48,9 +48,11 @@ build/measure/venv/bin/python -I plugins/shime-comp/tools/fit.py \
   memoryCharge=2 memoryDischarge=10 memoryFull=10 releaseSlope=0.6 attackSlope=0.8
 # 出た値を Voice.h の modeDefaults に書き写す
 
-# 3. 閾値の補正 (Link の持ち上げと、0 VU で実際に沈む量をそろえる) を作り直す
-build/check/plugins/shime-comp/tests/shime_comp_make_trim > plugins/shime-comp/src/core/TrimData.h
+# 3. 閾値の補正 (Link の持ち上げと、0 VU で実際に沈む量をそろえる) を作り直す。
+#    make_trim は Voice.h の値と表を組み込むので、書き写したあとでビルドし直してから流す
 bash scripts/check.sh
+build/check/plugins/shime-comp/tests/shime_comp_make_trim > plugins/shime-comp/src/core/TrimData.h
+bash scripts/check.sh   # 作り直した補正を組み込む (補正が古いと、Link のテストが落ちる)
 ```
 
 - `--targets` は「掃引の書き出しの名前:閾値 (dBFS)」。閾値は、その書き出しで 1 kHz の正弦波が 3 dB 沈む大きさ。いまの値は、各モードで閾値が -17・-24・-30 dBFS ほどになる 3 本を使った
