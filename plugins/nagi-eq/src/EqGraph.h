@@ -26,7 +26,8 @@ inline constexpr float rangeChoices[] = {12.0f, 24.0f, 30.0f};
     - 空いている場所をダブルクリックすると、その周波数・ゲインのベルを足す
     - 点をドラッグすると周波数とゲイン、Shift を押しながらだとゲインだけが変わる
     -
-   点をダブルクリックするとオン/オフ。選んだ点の上のボタンでオン/オフと削除。右クリックで種類・スロープ・オン/オフ・削除
+   点をダブルクリックするとオン/オフ。選んだ点の上のボタンでオン/オフ・ソロ・削除。右クリックで種類・スロープ・オン/オフ・削除
+    - ソロ (Issue #41) は選んでいるバンドに付く。別の点を選ぶと移り、選択を外すかバンドを消すと切れる
     - 下端の棒の両端、または点の上のホイールで Q を変える
 */
 class EqGraph final : public juce::Component, private juce::Timer
@@ -54,6 +55,7 @@ private:
     {
         none,
         power,
+        solo,
         remove,
     };
 
@@ -86,6 +88,11 @@ private:
     juce::Rectangle<float> nodeButtonBounds (NodeButton) const;
     NodeButton hitNodeButton (juce::Point<float>) const;
     void toggleBand (int band);
+    /** ソロしているか (選んでいるバンドがあって、ソロのボタンが入っている) */
+    bool soloActive() const;
+    /** ソロの状態を、選んでいるバンドに合わせてプロセッサーに渡す。選択が無ければソロを切る */
+    void syncSolo();
+    void paintSoloBadge (juce::Graphics&) const;
     juce::Rectangle<float> helpIconBounds() const;
     juce::Rectangle<float> qBarBounds() const;
 
@@ -106,6 +113,8 @@ private:
     double displaySampleRate = 0.0;
 
     int selected = -1, hovered = -1;
+    /** ソロのボタンが入っているか。保存しない (エディターを閉じると切れる) */
+    bool soloing = false;
     /** 右上の「?」にマウスが重なっているか。重なっているあいだだけ操作の一覧を出す */
     bool helpHovered = false;
     NodeButton hoveredButton = NodeButton::none;

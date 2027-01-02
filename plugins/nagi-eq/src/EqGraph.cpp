@@ -76,6 +76,8 @@ EqGraph::EqGraph (NagiEqProcessor& p) : processor (p)
 EqGraph::~EqGraph()
 {
     stopTimer();
+    // 選択はエディターと一緒に消えるので、ソロも切る (見えないままソロが続かないように)
+    processor.soloBand.store (-1);
 }
 
 // ---- 座標 ----
@@ -250,6 +252,8 @@ void EqGraph::timerCallback()
     postAnalyzer.setPeakHold (hold);
     preAnalyzer.update (processor.preTap);
     postAnalyzer.update (processor.postTap);
+    // 取り消しや状態の読み込みで、選んでいるバンドが消えたときにもソロを切る
+    syncSolo();
     repaint();
 }
 
@@ -284,6 +288,9 @@ void EqGraph::paint (juce::Graphics& g)
         // アナライザー
         const auto m = mode();
         const auto& filled = m == AnalyzerMode::pre ? preAnalyzer : postAnalyzer;
+        // ソロのあいだは、塗ったスペクトル (EQ の後の音 = ソロの音) を紫にする
+        const bool solo = soloActive();
+        const auto fillColour = solo && m != AnalyzerMode::pre ? accent : spectrum;
         const auto spectrumPath = [&] (const std::vector<float>& levels)
         {
             juce::Path p;
@@ -303,8 +310,8 @@ void EqGraph::paint (juce::Graphics& g)
             fill.lineTo (area.getRight(), area.getBottom());
             fill.lineTo (area.getX(), area.getBottom());
             fill.closeSubPath();
-            g.setGradientFill (juce::ColourGradient (spectrum.withAlpha (0.35f), 0, area.getY(),
-                                                     spectrum.withAlpha (0.02f), 0, area.getBottom(), false));
+            g.setGradientFill (juce::ColourGradient (fillColour.withAlpha (solo ? 0.45f : 0.35f), 0, area.getY(),
+                                                     fillColour.withAlpha (0.02f), 0, area.getBottom(), false));
             g.fillPath (fill);
 
             if (m == AnalyzerMode::both)
@@ -317,6 +324,18 @@ void EqGraph::paint (juce::Graphics& g)
                 g.setColour (accent.withAlpha (0.55f));
                 g.strokePath (spectrumPath (filled.peaks()), juce::PathStrokeType (1.0f * s));
             }
+        }
+
+        // ソロで聞いている帯域の外を暗くする
+        if (solo)
+        {
+            const auto range = core::soloRange (processor.bandParams[static_cast<size_t> (selected)].settings(),
+                                                xToFreq (area.getX()), xToFreq (area.getRight()));
+            const float x0 = juce::jlimit (area.getX(), area.getRight(), freqToX (range.low));
+            const float x1 = juce::jlimit (area.getX(), area.getRight(), freqToX (range.high));
+            g.setColour (background.withAlpha (0.55f));
+            g.fillRect (area.withRight (x0));
+            g.fillRect (area.withLeft (x1));
         }
 
         // バンドの特性
@@ -368,9 +387,30 @@ void EqGraph::paint (juce::Graphics& g)
             else
                 curve.lineTo (pt);
         }
-        g.setColour (accent);
+        // ソロのあいだは、EQ 全体のカーブを薄くし、聞いている形 (バンドパスなど) を白の点線で描く
+        g.setColour (solo ? accent.withAlpha (0.35f) : accent);
         g.strokePath (curve,
                       juce::PathStrokeType (2.5f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        if (solo)
+        {
+            const auto d = core::designSolo (processor.bandParams[static_cast<size_t> (selected)].settings(), sr);
+            juce::Path line;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const double f = curveAt (i);
+                const juce::Point<float> pt{freqToX (f), juce::jlimit (area.getY() - 4.0f, area.getBottom() + 4.0f,
+                                                                       gainToY (core::soloMagnitudeDb (d, f, sr)))};
+                if (i == 0)
+                    line.startNewSubPath (pt);
+                else
+                    line.lineTo (pt);
+            }
+            const float dash[] = {5.0f * s, 4.0f * s};
+            juce::Path dashed;
+            juce::PathStrokeType (1.5f * s).createDashedStroke (dashed, line, dash, 2);
+            g.setColour (ink);
+            g.fillPath (dashed);
+        }
 
         // Q の棒
         if (selected >= 0 && processor.bandParams[static_cast<size_t> (selected)].isUsed())
@@ -440,13 +480,15 @@ void EqGraph::paint (juce::Graphics& g)
     if (nodeButtonsVisible())
     {
         const bool on = processor.bandParams[static_cast<size_t> (selected)].isOn();
-        for (const auto which : {NodeButton::power, NodeButton::remove})
+        for (const auto which : {NodeButton::power, NodeButton::solo, NodeButton::remove})
         {
             const auto b = nodeButtonBounds (which);
             const bool hot = which == hoveredButton;
-            g.setColour (popup);
+            // ソロが入っているあいだは、ソロのボタンを紫で塗る
+            const bool lit = which == NodeButton::solo && soloing;
+            g.setColour (lit ? accent : popup);
             g.fillEllipse (b);
-            g.setColour (hot ? dim : grid);
+            g.setColour (lit ? accent : (hot ? dim : grid));
             g.drawEllipse (b, 1.0f * s);
             const auto ic = b.reduced (b.getWidth() * 0.3f);
             juce::Path path;
@@ -458,6 +500,18 @@ void EqGraph::paint (juce::Graphics& g)
                 path.startNewSubPath (ic.getCentreX(), ic.getY() - 0.5f * s);
                 path.lineTo (ic.getCentreX(), ic.getCentreY());
                 g.setColour (on ? accent : (hot ? ink : dim));
+            }
+            else if (which == NodeButton::solo)
+            {
+                // ヘッドホンの印: 上の半円のバンドと、左右の耳当て
+                const float cx = ic.getCentreX(), w = ic.getWidth(), top = ic.getY() + 0.5f * s;
+                const float earTop = ic.getCentreY() + 0.5f * s, bottom = ic.getBottom() + 1.0f * s;
+                path.startNewSubPath (cx - w * 0.5f, earTop);
+                path.cubicTo (cx - w * 0.5f, top - w * 0.15f, cx + w * 0.5f, top - w * 0.15f, cx + w * 0.5f, earTop);
+                const float earW = w * 0.28f;
+                path.addRoundedRectangle (cx - w * 0.5f - earW * 0.3f, earTop, earW, bottom - earTop, 1.0f * s);
+                path.addRoundedRectangle (cx + w * 0.5f - earW * 0.7f, earTop, earW, bottom - earTop, 1.0f * s);
+                g.setColour (lit ? accentInk : (hot ? ink : dim));
             }
             else
             {
@@ -471,6 +525,9 @@ void EqGraph::paint (juce::Graphics& g)
                           juce::PathStrokeType (1.4f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
     }
+
+    if (soloActive())
+        paintSoloBadge (g);
 
     // 選んでいるバンドの数値。普段は右上に小さく出し、ドラッグしているあいだは操作している点 (または Q の棒)
     // の近くに出す
@@ -569,7 +626,7 @@ void EqGraph::paintHelp (juce::Graphics& g) const
         {"Mouse wheel / Q bar ends", "Q (width)"},
         {"Right-click a point", "Type, slope, on/off"},
         {"Double-click a point", "On / off"},
-        {"Buttons above a point", "On / off, delete"},
+        {"Buttons above a point", "On / off, solo, delete"},
     };
     const float rowH = 18.0f * s, pad = 12.0f * s, colW = 168.0f * s, valueW = 128.0f * s;
     // 「?」の下に、右端をそろえて出す
@@ -617,19 +674,63 @@ juce::Rectangle<float> EqGraph::nodeButtonBounds (NodeButton which) const
     float y = p.y - offset - d;
     if (y < a.getY() + 4.0f * s)
         y = p.y + offset;
-    const float left = p.x - d - gap * 0.5f;
-    const float x = which == NodeButton::power ? left : left + d + gap;
-    return {x, y, d, d};
+    // 電源・ソロ・削除の順に、点の真上を中心に並べる
+    const int index = which == NodeButton::power ? 0 : (which == NodeButton::solo ? 1 : 2);
+    const float left = p.x - d * 1.5f - gap;
+    return {left + static_cast<float> (index) * (d + gap), y, d, d};
 }
 
 EqGraph::NodeButton EqGraph::hitNodeButton (juce::Point<float> pos) const
 {
     if (!nodeButtonsVisible())
         return NodeButton::none;
-    for (const auto which : {NodeButton::power, NodeButton::remove})
+    for (const auto which : {NodeButton::power, NodeButton::solo, NodeButton::remove})
         if (nodeButtonBounds (which).expanded (2.0f).contains (pos))
             return which;
     return NodeButton::none;
+}
+
+bool EqGraph::soloActive() const
+{
+    return soloing && selected >= 0 && processor.bandParams[static_cast<size_t> (selected)].isUsed();
+}
+
+void EqGraph::syncSolo()
+{
+    if (!soloActive())
+        soloing = false;
+    processor.soloBand.store (soloing ? selected : -1);
+}
+
+void EqGraph::paintSoloBadge (juce::Graphics& g) const
+{
+    using namespace theme;
+    const float s = scale();
+    const auto area = plotArea();
+    const auto st = processor.bandParams[static_cast<size_t> (selected)].settings();
+
+    const auto labelFont = font (10.0f * s, true).withExtraKerningFactor (0.15f);
+    const auto textFont = font (11.0f * s);
+    const juce::String label ("SOLO");
+    const auto text = "Band " + juce::String (selected + 1) + juce::String::fromUTF8 (" · ") +
+                      typeNames[static_cast<int> (st.type)] + juce::String::fromUTF8 (" · ") + formatFreq (st.freq);
+    const float padX = 10.0f * s, gap = 8.0f * s, h = 22.0f * s;
+    const float labelW = juce::GlyphArrangement::getStringWidth (labelFont, label);
+    const float textW = juce::GlyphArrangement::getStringWidth (textFont, text);
+    const juce::Rectangle<float> box (area.getX() + 12.0f * s, area.getY() + 10.0f * s,
+                                      padX * 2.0f + labelW + gap + textW + 2.0f * s, h);
+
+    g.setColour (popup);
+    g.fillRoundedRectangle (box, 5.0f * s);
+    g.setColour (accent);
+    g.drawRoundedRectangle (box, 5.0f * s, 1.0f * s);
+    auto inner = box.reduced (padX, 0.0f);
+    g.setFont (labelFont);
+    g.drawText (label, inner.removeFromLeft (labelW + 1.0f * s), juce::Justification::centredLeft);
+    inner.removeFromLeft (gap);
+    g.setColour (ink);
+    g.setFont (textFont);
+    g.drawText (text, inner, juce::Justification::centredLeft);
 }
 
 void EqGraph::toggleBand (int band)
@@ -678,6 +779,7 @@ void EqGraph::mouseDown (const juce::MouseEvent& e)
         if (n >= 0)
         {
             selected = n;
+            syncSolo();
             showBandMenu (n);
         }
         repaint();
@@ -688,6 +790,12 @@ void EqGraph::mouseDown (const juce::MouseEvent& e)
     {
         if (button == NodeButton::power)
             toggleBand (selected);
+        else if (button == NodeButton::solo)
+        {
+            soloing = !soloing;
+            syncSolo();
+            repaint();
+        }
         else
             removeBand (selected);
         hoveredButton = NodeButton::none;
@@ -703,6 +811,8 @@ void EqGraph::mouseDown (const juce::MouseEvent& e)
 
     const int n = hitNode (e.position);
     selected = n;
+    // 別の点を選ぶとソロはその点に移り、空いている所を押して選択を外すとソロは切れる
+    syncSolo();
     if (n >= 0)
     {
         drag = Drag::node;
@@ -813,6 +923,7 @@ void EqGraph::addBand (juce::Point<float> pos)
     set (BandParam::on, 1.0f);
     set (BandParam::used, 1.0f);
     selected = slot;
+    syncSolo();
     repaint();
 }
 
@@ -824,6 +935,7 @@ void EqGraph::removeBand (int band)
     if (selected == band)
         selected = -1;
     hovered = -1;
+    syncSolo();
     repaint();
 }
 
